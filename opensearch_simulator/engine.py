@@ -30,9 +30,9 @@ FIELDDATA = ("Text fields are not optimised for operations that require per-docu
 K1, B = 1.2, 0.75
 
 
-from . import analysis
-from .analysis import GAP
-from .errors import Failure, NotSimulated, bad, parsing  # noqa: F401
+from . import analysis  # noqa: E402
+from .analysis import GAP  # noqa: E402
+from .errors import Failure, NotSimulated, bad, parsing  # noqa: E402, F401
 from .more import More, ScriptError  # noqa: E402
 
 
