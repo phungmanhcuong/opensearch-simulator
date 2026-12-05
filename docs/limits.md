@@ -29,7 +29,38 @@ reference (for example `significant_terms`, `geo_distance`, `scripted_metric`, `
 | `took` | A fixed value |
 | Security, TLS | none: the server listens on 127.0.0.1 without authentication |
 
-## Differences the held-out scenarios found
+## Differences the held-out scenarios of 0.3.0 found
+
+The held-out file for 0.3.0 has 37 scenarios and 238 requests:
+- Gemini wrote it after the engine was frozen at ee04014;
+- it was recorded on OpenSearch 2.18.0, 2.19.8 and 3.10.1;
+- it was scored once on each version.
+
+| Version | Scenarios that agree | Requests with the same outcome | Same answer |
+|---|---|---|---|
+| 2.18 | 26 of 37 | 98.3% | 92.4% |
+| 2.19 | 27 of 37 | 98.3% | 93.3% |
+| 3.10 | 25 of 37 | 98.7% | 91.6% |
+
+What it found:
+
+| What the scenario used | Real OpenSearch | Here (frozen engine) |
+|---|---|---|
+| `match_phrase_prefix` | BM25 scores | every hit scores 1.0 |
+| `terminate_after` with `size: 0` and no aggregations | `hits.total` counts every match | counts up to `terminate_after` |
+| `histogram` with `offset` and `extended_bounds`; `date_histogram` with `fixed_interval` and `format` | buckets moved by the offset, empty buckets to the bounds | other buckets |
+| `range` aggregation whose `to` is below its `from` | 500 `array_index_out_of_bounds_exception` | buckets |
+| Sorting on a nested field with `nested.filter` | only the matching nested objects count | the filter is ignored |
+| `"dynamic": true` written in a mapping | `GET _mapping` shows `"dynamic": "true"` | not shown |
+| `unsigned_long` in `terms` and `stats` | values as doubles, with `*_as_string` | integers |
+| `flat_object` field type | supported | not simulated |
+| A `nested` query inside a `nested` query (two levels) | matches | no hits |
+| An unknown index setting in `PUT _settings` | 400 `unknown setting [...]` | accepted |
+| 3.10: `terms` on a `wildcard` field | counts some documents twice (recorded as is) | counts each document once |
+| 3.10: `_source` when `index.derived_source.enabled` is on | rebuilt from doc values (typed numbers, sorted arrays) | the document as sent |
+| 2.18: `match` on a `match_only_text` field | a BM25-like score | 1.0 |
+
+## Differences the held-out scenarios of 0.2.0 found
 
 The held-out file for 0.2.0 (40 scenarios, 283 requests, written by Gemini after the engine was frozen; each scenario
 combines several features) was scored once and the engine was not changed afterwards: 31 of 40 scenarios agree, 99.6%
