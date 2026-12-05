@@ -14,5 +14,6 @@ The engine was corrected on each file after its first run on it, except the held
 | Base set (hand-written; the engine was built on it) | 11 | 108 | - | - | - | 11 of 11 | 100.0% | 100.0% |
 | Round 1a (written by Gemini) | 40 | 255 | 21 of 40 | 98.0% | 85.9% | 39 of 40 | 100.0% | 99.6% |
 | Round 1b (written by Gemini) | 39 | 230 | 27 of 39 | 90.9% | 87.0% | 36 of 39 | 100.0% | 98.7% |
+| Held-out (written by Gemini, scored once) | 40 | 261 | 22 of 40 | 96.2% | 86.6% | 22 of 40 | 96.2% | 86.6% |
 
 No other emulator is compared here: the usual alternative is a real OpenSearch container.

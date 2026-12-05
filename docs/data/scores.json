@@ -46,6 +46,21 @@
     "outcome": 0.909,
     "values": 0.87
    }
+  },
+  {
+   "file": "holdout_a.json",
+   "label": "Held-out (written by Gemini, scored once)",
+   "held_out": true,
+   "scenarios": 40,
+   "steps": 261,
+   "agree": 22,
+   "outcome": 0.9617,
+   "values": 0.8659,
+   "first": {
+    "agree": 22,
+    "outcome": 0.962,
+    "values": 0.866
+   }
   }
  ]
 }

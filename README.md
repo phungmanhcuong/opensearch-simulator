@@ -31,7 +31,7 @@ the documentation: every response in the test suite was recorded from a real Ope
 | 🎯 **Recorded from real OpenSearch** | Scenarios run on OpenSearch 2.19.1, kept as fixtures; the tests replay every one |
 | 📐 **Real BM25 scores** | Term statistics, field lengths as Lucene stores them, boosts, `bool` sums: the same `_score` and order |
 | 🧩 **Query DSL and aggregations** | `match`, `term`, `range`, `bool`, `multi_match`, sorting, `search_after`, `terms` / metric / `range` / `histogram` aggregations |
-| 🚫 **No silent guesses** | An API, query, option or field type outside its scope raises `NotSimulated` (HTTP 501) with its name |
+| 🚫 **Says what it lacks** | An API, query, aggregation or field type outside its scope raises `NotSimulated` (HTTP 501) with its name; mapping parameters are the exception, see [limits](docs/limits.md) |
 
 ## Installation
 
@@ -111,6 +111,13 @@ Details: [how it works](docs/how-it-works.md) and [what real OpenSearch does](do
 ## How close is it to real OpenSearch?
 
 <!-- scores -->
+Held-out scenarios (40 scenarios, 261 requests; the engine was frozen before they were written and not changed after):
+
+| | opensearch-simulator |
+|---|---|
+| Scenarios that agree with real OpenSearch | 22 of 40 |
+| Requests with the same outcome (success, or the same error) | 96.2% |
+| Requests with the same outcome and the same result | 86.6% |
 <!-- /scores -->
 
 > [!NOTE]

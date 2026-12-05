@@ -20,6 +20,25 @@ in time; scripts; highlighting, suggesters, `collapse`, `rescore`, k-NN; field t
 | `took`, `_shards` | Fixed values |
 | Security, TLS | none: the server listens on 127.0.0.1 without authentication |
 
+## Differences the held-out scenarios found
+
+The held-out file was scored once and the engine was not changed afterwards, so these remain (18 of 40 scenarios).
+The first group is a defect of this version, not a design choice: these inputs are accepted and ignored where a
+`NotSimulated` error would have been right.
+
+| Topic | Real OpenSearch | The simulator |
+|---|---|---|
+| Mapping parameters `index: false`, `doc_values: false`, `null_value`, `copy_to`, `enabled: false`, `coerce: false`, `dynamic: strict` | each changes indexing, searching, sorting or what is accepted | **ignored without an error** |
+| Field names with dots (`"a.b": 1`) | expanded into an object `a` with a field `b` | kept as one field named `a.b` |
+| `ignore_above` | counts characters as the node does | counts Python characters; values over the limit can differ for text outside the Basic Multilingual Plane |
+| Sub-fields added to an existing field with `PUT _mapping` | searchable for documents indexed afterwards | not picked up |
+| `multi_match` with a field pattern (`title_*^2`) | expands the pattern | no field matches |
+| `bool` with an empty `should` list and `minimum_should_match` | matches everything | matches nothing |
+| `match` with `operator: and` together with `minimum_should_match` | no hits in the recorded cases | returns the documents that hold all terms |
+| Sorting on a multi-valued field with `missing: _first` | its own order of documents | another order |
+| `_source` filtering inside arrays of objects, `_source_includes` in the URL | applied to each element | not applied |
+| Order of checks | a request with an unknown query is refused (400) even when the index does not exist; `_count` refuses `size`; a `_create` of an existing id reports the mapping error of the body first | the missing index or the existing id is reported first; `size` is ignored |
+
 ## What "checked against real OpenSearch" covers
 
 The recordings are the scenarios in `tests/fixtures/scenarios`: what is in them is checked; what is not is the
