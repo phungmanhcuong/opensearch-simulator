@@ -10,7 +10,7 @@ All notable changes to this project are documented here. The format is based on
 - From the recordings of OpenSearch 2.19.1: sibling bucket pipelines (`sum_bucket`, `avg_bucket`, `max_bucket`,
   `min_bucket`) skip empty buckets by default and name keys by `key_as_string`; aggregations see only hits above
   `min_score`; `query_string` ranges may mix brackets (`[10 TO 20}`); an index takes `number_of_replicas` from its
-  settings or template, which write answers show in `_shards.total`.
+  settings or template, which write answers show in `_shards.total`. A sort with `unmapped_type` of a float type gives a document without the field `Infinity` or `-Infinity`, as a double.
 
 ## [0.2.1] - 2026-12-05
 

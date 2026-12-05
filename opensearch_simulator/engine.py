@@ -2017,7 +2017,7 @@ class Engine(More):
             matched = [(i, s) for i, s in matched if s >= body["min_score"]]
         sort = body.get("sort")
         sort = [sort] if isinstance(sort, (str, dict)) else sort
-        specs, unmapped = [], set()
+        specs, unmapped, as_float = [], set(), set()
         for s in sort or []:
             if isinstance(s, str):
                 specs.append((s, "desc" if s == "_score" else "asc", None, None))
@@ -2026,6 +2026,8 @@ class Engine(More):
                 opt = {"order": opt} if isinstance(opt, str) else opt
                 specs.append((field, opt.get("order", "desc" if field == "_score" else "asc"), opt.get("missing"),
                               opt.get("mode")))
+                if opt.get("unmapped_type") in FLOATS:
+                    as_float.add(field)          # unmapped_type double: the field sorts as a double in every index
                 if opt.get("unmapped_type") and ix.field(field) is None:
                     unmapped.add(field)
         plain = not specs or (len(specs) == 1 and specs[0][:2] == ("_score", "desc"))
@@ -2043,7 +2045,10 @@ class Engine(More):
                 elif field in unmapped:
                     values.append(2 ** 63 - 1 if order == "asc" else -2 ** 63)
                 else:
-                    values.append(self._sort_value(ix, doc, field, order, missing, mode))
+                    value = self._sort_value(ix, doc, field, order, missing, mode)
+                    if field in as_float and isinstance(value, int) and abs(value) >= 2 ** 31 - 1:
+                        value = "Infinity" if value > 0 else "-Infinity"
+                    values.append(value)
             rows.append((i, score, values))
         if plain:
             rows.sort(key=lambda r: -r[1])
