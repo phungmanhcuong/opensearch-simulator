@@ -1,0 +1,51 @@
+{
+ "name": "opensearch-simulator",
+ "unit": "requests",
+ "real": "real OpenSearch",
+ "real_detail": "version 2.19.1, the official Docker image, one node, default settings",
+ "error_note": " type and HTTP status",
+ "result_note": "the response body is the same: documents, totals, sort values, aggregations, and `_score` to five significant digits (timings, node and index ids aside)",
+ "footer": "No other emulator is compared here: the usual alternative is a real OpenSearch container.",
+ "files": [
+  {
+   "file": "base.json",
+   "label": "Base set (hand-written; the engine was built on it)",
+   "held_out": false,
+   "scenarios": 11,
+   "steps": 108,
+   "agree": 11,
+   "outcome": 1.0,
+   "values": 1.0
+  },
+  {
+   "file": "gemini_r1a.json",
+   "label": "Round 1a (written by Gemini)",
+   "held_out": false,
+   "scenarios": 40,
+   "steps": 255,
+   "agree": 39,
+   "outcome": 1.0,
+   "values": 0.9961,
+   "first": {
+    "agree": 21,
+    "outcome": 0.98,
+    "values": 0.859
+   }
+  },
+  {
+   "file": "gemini_r1b.json",
+   "label": "Round 1b (written by Gemini)",
+   "held_out": false,
+   "scenarios": 39,
+   "steps": 230,
+   "agree": 36,
+   "outcome": 1.0,
+   "values": 0.987,
+   "first": {
+    "agree": 27,
+    "outcome": 0.909,
+    "values": 0.87
+   }
+  }
+ ]
+}
