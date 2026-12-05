@@ -1908,6 +1908,27 @@ class Engine(More):
         if name == "terms":
             fields = {k: v for k, v in spec.items() if k != "boost"}
             (field, values), = fields.items()
+            if isinstance(values, dict):                  # terms lookup: the values of a field of another document
+                for key in values:
+                    if key not in ("index", "id", "path", "routing", "store"):
+                        raise Failure(400, "x_content_parse_exception", f"[1:1] [terms_lookup] unknown field [{key}]")
+                other = self.indexes.get(str(values.get("index")))
+                doc = None
+                if other is not None:
+                    doc = next((d for k, d in other.docs.items() if d.get("_id", k) == str(values.get("id"))), None)
+                found = []
+                if doc is not None:
+                    at = [doc["source"]]
+                    for part in str(values.get("path", "")).split("."):
+                        nxt = []
+                        for x in at:
+                            for y in (x if isinstance(x, list) else [x]):
+                                if isinstance(y, dict) and part in y:
+                                    nxt.append(y[part])
+                        at = nxt
+                    for x in at:
+                        found += [y for y in (x if isinstance(x, list) else [x]) if y is not None]
+                values = found
             out = {}
             for v in values:
                 out.update({i: float32(spec.get("boost", 1.0)) for i in self._term(ix, field, v, 1.0)})
@@ -2263,7 +2284,8 @@ class Engine(More):
         reached = False
         if body.get("terminate_after"):
             reached = len(matched) > int(body["terminate_after"])
-            matched = matched[:int(body["terminate_after"])]
+            if not (int(params.get("size", body.get("size", 10))) == 0 and body.get("aggs", body.get("aggregations"))):
+                matched = matched[:int(body["terminate_after"])]  # size 0 with aggregations: every document still counts
         if body.get("post_filter") is not None:
             keep = self._query(ix, body["post_filter"])
             listed = [(i, s) for i, s in matched if i in keep]

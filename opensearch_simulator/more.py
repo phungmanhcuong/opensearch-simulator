@@ -897,8 +897,8 @@ class More:
                 n = len(numbers)
                 if not n:
                     return None
-                if self.major < (3, 0) and n > 1 and x >= numbers[-1]:
-                    return 100.0                      # t-digest 3.2: the largest value ranks at 100
+                if self.major < (3, 0) and n > 1 and x >= (numbers[-2] + numbers[-1]) / 2:
+                    return 100.0                      # t-digest 3.2 (AVL tree): past the last midpoint ranks at 100
                 if self.major >= (3, 0):          # t-digest 3.3: each value sits at the middle of its own slot
                     if x < numbers[0]:
                         return 0.0
