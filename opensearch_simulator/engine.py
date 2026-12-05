@@ -30,6 +30,9 @@ FIELDDATA = ("Text fields are not optimised for operations that require per-docu
 K1, B = 1.2, 0.75
 
 
+from .more import More, ScriptError  # noqa: E402
+
+
 class NotSimulated(NotImplementedError):
     """The API or option is outside what this simulator covers (see docs/limits.md)."""
 
@@ -78,7 +81,7 @@ METHODS = {"_search": "GET, POST", "_count": "GET, POST", "_update": "POST", "_d
            "_refresh": "GET, POST", "_doc": "GET, HEAD, POST, DELETE, PUT", "_create": "POST, PUT",
            "_source": "GET, HEAD"}
 TYPES = {"text", "keyword", "long", "integer", "short", "byte", "float", "double", "half_float", "scaled_float", "boolean",
-         "date", "object"}
+         "date", "object", "nested"}
 
 
 def tokens(text: str) -> list:
@@ -194,6 +197,10 @@ class Index:
                 return sub
         return spec if spec and "type" in spec else None
 
+    def field_spec(self, path: str) -> Optional[dict]:
+        """The mapping of a path, also when it is an object or a nested field."""
+        return self._find(self.properties, path)
+
     @staticmethod
     def _normalise(props: dict):
         """The mapping as the node keeps it: copy_to is a list, an object's dynamic setting is text."""
@@ -244,16 +251,18 @@ class Index:
         """Check a document against the mapping (adding fields it does not know) and return its indexed values:
         {field path: [values]} with text as token lists."""
         fields: dict = {}
+        sink = {"f": fields}                                  # where values go: the document, or one nested object
+        nested: dict = {}
 
         def put(path: str, spec: dict, value):
             kind = spec.get("type")
             try:
                 if kind == "text":
-                    fields.setdefault(path, []).append(tokens(str(value)))
+                    sink["f"].setdefault(path, []).append(tokens(str(value)))
                 elif kind == "keyword":
                     text = str(value).lower() if isinstance(value, bool) else str(value)
                     if len(text) <= spec.get("ignore_above", 2 ** 31):
-                        fields.setdefault(path, []).append(text)
+                        sink["f"].setdefault(path, []).append(text)
                 elif kind in INTS:
                     if isinstance(value, bool):
                         raise ValueError("bool")
@@ -264,25 +273,25 @@ class Index:
                     number = value if isinstance(value, int) else int(float(value))
                     if not -2 ** INTS[kind] <= number < 2 ** INTS[kind]:
                         raise OverflowError
-                    fields.setdefault(path, []).append(number)
+                    sink["f"].setdefault(path, []).append(number)
                 elif kind in FLOATS:
                     if isinstance(value, bool):
                         raise ValueError("bool")
                     number = float(value)
                     if math.isnan(number) or math.isinf(number):
                         raise ValueError(value)
-                    fields.setdefault(path, []).append(float32(number) if kind in ("float", "half_float") else number)
+                    sink["f"].setdefault(path, []).append(float32(number) if kind in ("float", "half_float") else number)
                 elif kind == "boolean":
                     if value is True or value == "true" and isinstance(value, str):
-                        fields.setdefault(path, []).append(True)
+                        sink["f"].setdefault(path, []).append(True)
                     elif value is False or (isinstance(value, str) and value in ("false", "")):
-                        fields.setdefault(path, []).append(False)
+                        sink["f"].setdefault(path, []).append(False)
                     else:
                         raise ValueError(value)
                 elif kind == "date":
                     if isinstance(value, str) and "/" in value and "yyyy/MM/dd" not in spec.get("format", ""):
                         raise ValueError(value)
-                    fields.setdefault(path, []).append(parse_date(value))
+                    sink["f"].setdefault(path, []).append(parse_date(value))
                 else:
                     raise NotSimulated(f"field type {kind!r} is not simulated")
             except (ValueError, OverflowError, TypeError):
@@ -342,6 +351,12 @@ class Index:
                                       f"of [{key}] within [{prefix.rstrip('.') or '_doc'}] is not allowed")
                     if spec is None and str(dynamic).lower() == "false":
                         break
+                    if isinstance(v, dict) and spec is not None and spec.get("type") == "nested":
+                        outer, sink["f"] = sink["f"], {}        # each object of a nested field is indexed on its own
+                        walk(v, spec.setdefault("properties", {}), path + ".", spec.get("dynamic", dynamic))
+                        nested.setdefault(path, []).append(sink["f"])
+                        sink["f"] = outer
+                        continue
                     if isinstance(v, dict):
                         if spec is None:
                             spec = {"properties": {}}
@@ -364,6 +379,7 @@ class Index:
         staged = copy.deepcopy(self.properties)
         walk(expand(source), staged, "", self.dynamic)
         self.properties = staged
+        self.last_nested = nested
         return fields
 
     @staticmethod
@@ -377,7 +393,7 @@ class Index:
         return spec
 
 
-class Engine:
+class Engine(More):
     def __init__(self):
         self.indexes: dict = {}
         self.aliases: dict = {}         # alias -> {index name: {"filter": ..., "is_write_index": ...}}
@@ -504,6 +520,12 @@ class Engine:
 
     def _run_search(self, expression: str, body: dict, params: dict) -> dict:
         ix, flt = self._target(expression, params)
+        if params.get("q") is not None:
+            body = {**body, "query": {"query_string": {
+                "query": params["q"], **({"default_field": params["df"]} if params.get("df") else {}),
+                **({"default_operator": params["default_operator"]} if params.get("default_operator") else {})}}}
+        if params.get("sort") and "sort" not in body:
+            body = {**body, "sort": [{s.split(":")[0]: (s.split(":")[1] if ":" in s else "asc")} for s in params["sort"].split(",")]}
         if flt is not None:
             body = {**body, "query": {"bool": {"must": [body.get("query") or {"match_all": {}}], "filter": [flt]}}}
         out = self._search(ix, body, params)
@@ -879,12 +901,29 @@ class Engine:
             return 200, self._by_query(len(hit), deleted=len(hit))
         if api == "_update_by_query" and method == "POST":
             ix = self._need(name)
-            if (body or {}).get("script"):
-                raise NotSimulated("_update_by_query with a script is not simulated")
+            script = (body or {}).get("script")
+            if script is not None:
+                self._script_parts(script)                    # another script language is refused before anything changes
             hit = self._matching(ix, (body or {}).get("query"))
+            updated = deleted = noops = 0
             for doc_id, _ in hit:
-                self._store(ix, doc_id, ix.docs[doc_id]["source"])
-            return 200, self._by_query(len(hit), updated=len(hit))
+                source, op = ix.docs[doc_id]["source"], "index"
+                if script is not None:
+                    try:
+                        source, op = self._run_script(script, source)
+                    except ScriptError as e:
+                        raise Failure(400, "script_exception", e.kind) from None
+                if op == "delete":
+                    self._delete(ix, doc_id, {})
+                    deleted += 1
+                elif op in ("none", "noop"):
+                    noops += 1
+                else:
+                    self._store(ix, doc_id, source)
+                    updated += 1
+            out = self._by_query(len(hit), deleted=deleted, updated=updated)
+            out["noops"] = noops
+            return 200, out
         if api in METHODS and method not in METHODS[api].split(", "):
             raise self._method(method, parts, METHODS[api])
         raise NotSimulated(f"{method} /{'/'.join(parts)} is not simulated")
@@ -943,7 +982,7 @@ class Engine:
         for name, spec in props.items():
             kind = spec.get("type", "object" if "properties" in spec else None)
             if kind not in TYPES:
-                if kind in ("nested", "ip", "geo_point", "geo_shape", "binary", "completion", "integer_range", "alias",
+                if kind in ("ip", "geo_point", "geo_shape", "binary", "completion", "integer_range", "alias",
                             "join", "knn_vector", "flat_object", "unsigned_long", "date_nanos", "token_count",
                             "search_as_you_type", "wildcard", "constant_keyword", "match_only_text", "percolator",
                             "rank_feature", "rank_features", "date_range", "long_range", "float_range", "double_range",
@@ -981,7 +1020,8 @@ class Engine:
         ix.versions[doc_id] = version
         ix.order += 1
         ix.docs.pop(doc_id, None)
-        ix.docs[doc_id] = {"source": source, "version": version, "seq": ix.seq, "order": ix.order, "fields": fields}
+        ix.docs[doc_id] = {"source": source, "version": version, "seq": ix.seq, "order": ix.order, "fields": fields,
+                           "nested": getattr(ix, "last_nested", {})}
         return {"_index": ix.name, "_id": doc_id, "_version": version, "result": "updated" if old else "created",
                 "_shards": dict(WRITE_SHARDS), "_seq_no": ix.seq, "_primary_term": 1}
 
@@ -1026,9 +1066,25 @@ class Engine:
         return (200 if found else 404), self._refreshed(out, params)
 
     def _update(self, ix: Index, doc_id: str, body: dict, params: dict) -> tuple:
-        if "script" in body:
-            raise NotSimulated("_update with a script is not simulated")
         doc = ix.docs.get(doc_id)
+        if "script" in body:
+            created = doc is None
+            if created and "upsert" not in body:
+                raise Failure(404, "document_missing_exception", f"[{doc_id}]: document missing", index=ix.name, shard="0",
+                              index_uuid=ix.uuid)
+            if created and not body.get("scripted_upsert"):
+                return 201, self._refreshed(self._store(ix, doc_id, body["upsert"]), params)
+            try:
+                source, op = self._run_script(body["script"], body["upsert"] if created else doc["source"])
+            except ScriptError as e:
+                raise Failure(400, "illegal_argument_exception", "failed to execute script",
+                              cause={"type": "script_exception", "reason": e.kind}) from None
+            if op in ("none", "noop") and not created:
+                return 200, {"_index": ix.name, "_id": doc_id, "_version": doc["version"], "result": "noop",
+                             "_shards": {"total": 0, "successful": 0, "failed": 0}, "_seq_no": doc["seq"], "_primary_term": 1}
+            if op == "delete" and not created:
+                return self._delete(ix, doc_id, params)
+            return (201 if created else 200), self._refreshed(self._store(ix, doc_id, source), params)
         if doc is None:
             if body.get("doc_as_upsert") and "doc" in body or "upsert" in body:
                 out = self._store(ix, doc_id, body.get("upsert", body.get("doc")))
@@ -1198,8 +1254,9 @@ class Engine:
             boost = 1.0
             if isinstance(value, dict):
                 boost, value = value.get("boost", 1.0), value.get("value", value.get(name))
+            flags = re.S | (re.I if isinstance(spec.get(field), dict) and spec[field].get("case_insensitive") else 0)
             if name == "prefix":
-                rx = re.compile(re.escape(str(value)) + ".*", re.S)
+                rx = re.compile(re.escape(str(value)) + ".*", flags)
             else:
                 parts, text, k = [], str(value), 0
                 while k < len(text):
@@ -1210,7 +1267,7 @@ class Engine:
                     else:
                         parts.append(".*" if ch == "*" else "." if ch == "?" else re.escape(ch))
                     k += 1
-                rx = re.compile("".join(parts), re.S)
+                rx = re.compile("".join(parts), flags)
             out = {}
             for i, d in ix.docs.items():
                 for v in d["fields"].get(field) or []:
@@ -1224,6 +1281,9 @@ class Engine:
             return {i: float32(spec.get("boost", 1.0)) for i in self._query(ix, spec.get("filter"))}
         if name == "bool":
             return self._bool(ix, spec)
+        more = self._query_more(ix, name, spec)
+        if more is not None:
+            return more
         raise Failure(400, "parsing_exception", f"unknown query [{name}]", line=1, col=1,
                       cause={"type": "named_object_not_found_exception", "reason": f"[1:1] unknown field [{name}]"})
 
@@ -1434,11 +1494,11 @@ class Engine:
     def _search(self, ix: Index, body: dict, params: dict) -> dict:
         known = {"query", "size", "from", "sort", "_source", "aggs", "aggregations", "track_total_hits", "search_after",
                  "track_scores", "min_score", "timeout", "version", "seq_no_primary_term", "explain", "stored_fields",
-                 "post_filter", "terminate_after"}
+                 "post_filter", "terminate_after", "highlight", "collapse", "docvalue_fields", "fields"}
         for key in body:
             if key not in known:
-                if key in ("highlight", "suggest", "collapse", "rescore", "script_fields", "knn", "pit", "slice", "ext",
-                           "docvalue_fields", "fields", "indices_boost", "profile", "runtime_mappings"):
+                if key in ("suggest", "rescore", "script_fields", "knn", "pit", "slice", "ext",
+                           "indices_boost", "profile", "runtime_mappings"):
                     raise NotSimulated(f"search option [{key}] is not simulated")
                 raise Failure(400, "parsing_exception", f"Unknown key for a {self._kind(body[key])} in [{key}].", line=1, col=1)
         size = int(params.get("size", body.get("size", 10)))
@@ -1454,6 +1514,8 @@ class Engine:
                       f"[{start + size}]. See the scroll api for a more efficient way to request large data sets. This "
                       "limit can be set by changing the [index.max_result_window] index level setting.", in_search=True)
         matched = self._matching(ix, body.get("query"))
+        if body.get("terminate_after"):
+            matched = matched[:int(body["terminate_after"])]
         if body.get("post_filter") is not None:
             keep = self._query(ix, body["post_filter"])
             listed = [(i, s) for i, s in matched if i in keep]
@@ -1491,6 +1553,8 @@ class Engine:
         else:
             rows.sort(key=lambda r: tuple(self._key(v, o) for v, (_, o, _) in zip(r[2], specs)))
         if body.get("search_after") is not None:
+            if not specs:
+                raise bad("Sort must contain at least one field.", in_search=True)
             if start:
                 raise Failure(500, "illegal_argument_exception", "`from` parameter must be set to 0 when `search_after` "
                                                                  "is used.", in_search=True)
@@ -1500,15 +1564,53 @@ class Engine:
             after = tuple(self._key(float(v) if isinstance(v, int) and isinstance(r, float) else v, o)
                           for v, (_, o, _), r in zip(body["search_after"], specs, rows[0][2] if rows else []))
             rows = [r for r in rows if tuple(self._key(v, o) for v, (_, o, _) in zip(r[2], specs)) > after]
+        collapse = (body.get("collapse") or {}).get("field")
+        if collapse:
+            seen, kept = set(), []
+            for r in rows:                                    # the first document of each value, in sort order
+                found = ix.docs[r[0]]["fields"].get(collapse) or [None]
+                if found[0] not in seen:
+                    seen.add(found[0])
+                    kept.append(r)
+            rows = kept
         page = rows[start:start + size]
         scored = plain or body.get("track_scores") or any(f == "_score" for f, _, _ in specs)
         keep_max = plain or body.get("track_scores")
         hits = []
         for i, score, values in page:
             hit = {"_index": ix.docs[i].get("_index", ix.name), "_id": ix.docs[i].get("_id", i), "_score": score if scored else None}
-            source = self._source(ix.docs[i]["source"], self._source_spec(body.get("_source"), params))
+            doc = ix.docs[i]
+            if body.get("version"):
+                hit = {"_index": hit["_index"], "_id": hit["_id"], "_version": doc["version"], "_score": hit["_score"]}
+            if body.get("seq_no_primary_term"):
+                items = list(hit.items())
+                at = [k for k, _ in items].index("_score")
+                hit = dict(items[:at] + [("_seq_no", doc["seq"]), ("_primary_term", 1)] + items[at:])
+            bare = body.get("stored_fields") == "_none_"
+            source = None if bare else self._source(doc["source"], self._source_spec(body.get("_source"), params))
+            if bare:
+                hit.pop("_id", None)
             if source is not None:
                 hit["_source"] = source
+            wanted = [f if isinstance(f, str) else f.get("field") for f in (body.get("docvalue_fields") or []) + (body.get("fields") or [])]
+            if collapse:
+                wanted.append(collapse)
+            shown = {}
+            for pattern in wanted:
+                for field in ([f for f in ix.paths() if fnmatch.fnmatchcase(f, pattern)] if "*" in str(pattern) else [pattern]):
+                    values_ = doc["fields"].get(field)
+                    spec_ = ix.field(field) or {}
+                    if values_ and spec_.get("type") != "text":
+                        shown[field] = [self._date_text(v) if spec_.get("type") == "date" else v for v in values_]
+                    elif values_ and field in (body.get("fields") or []):
+                        raw = doc["source"].get(field)
+                        shown[field] = raw if isinstance(raw, list) else [raw]
+            if shown:
+                hit["fields"] = shown
+            if body.get("highlight"):
+                marked = self._highlight(ix, doc, body["highlight"], body.get("query"))
+                if marked:
+                    hit["highlight"] = marked
             if not plain:
                 hit["sort"] = values
             hits.append(hit)
@@ -1600,6 +1702,9 @@ class Engine:
                 raise parsing(f"Missing definition for aggregation [{name}]" if not kinds else
                               f"Found two aggregation type definitions in [{name}]: [{kinds[0]}] and [{kinds[1]}]")
             kind = kinds[0]
+            if self._check_agg_more(name, kind, spec[kind]):
+                self._check_aggs(spec.get("aggs", spec.get("aggregations")))
+                continue
             if kind not in self.METRICS + self.BUCKETS:
                 if kind in ("date_histogram", "date_range", "composite", "nested", "reverse_nested", "filters", "global",
                             "top_hits", "percentiles", "percentile_ranks", "extended_stats", "significant_terms",
@@ -1613,7 +1718,7 @@ class Engine:
                                      "reason": f"[1:1] unknown field [{kind}]"})
             if kind == "histogram" and not float(spec[kind].get("interval") or 0) > 0:
                 raise Failure(400, "x_content_parse_exception", "[1:1] [histogram] failed to parse field [interval]")
-            if kind not in ("filter",) and not spec[kind].get("field"):
+            if kind not in ("filter",) and not (spec[kind] or {}).get("field"):
                 raise bad("Required one of fields [field, script], but none were specified. ")
             self._check_aggs(spec.get("aggs", spec.get("aggregations")))
 
@@ -1644,6 +1749,12 @@ class Engine:
             if kind == "filter":
                 keep = self._query(ix, opt)
                 out[name] = bucket([i for i in ids if i in keep])
+                continue
+            if kind in ("bucket_sort", "sum_bucket", "avg_bucket", "max_bucket", "min_bucket"):
+                continue                                      # computed from their siblings below
+            more = self._agg_more(ix, name, kind, opt, sub, ids, bucket)
+            if more is not None:
+                out[name] = more
                 continue
             pairs = self._values(ix, ids, opt["field"])
             field_spec = ix.field(opt["field"]) or {}
@@ -1679,11 +1790,24 @@ class Engine:
                     groups.setdefault(v, [])
                     if i not in groups[v]:
                         groups[v].append(i)
+                if opt.get("missing") is not None:
+                    have = {i for i, _ in pairs}
+                    absent = [i for i in ids if i not in have]
+                    if absent:
+                        groups.setdefault(opt["missing"], []).extend(absent)
                 order = opt.get("order") or {"_count": "desc"}
                 (by, way), = (order[0] if isinstance(order, list) else order).items()
                 keys = sorted(groups)
                 if by == "_count":
                     keys.sort(key=lambda k: len(groups[k]), reverse=way == "desc")
+                elif by in ("_key", "_term"):
+                    keys = keys[::-1] if way == "desc" else keys
+                elif sub and by.split(".")[0] in sub:          # by a metric of the buckets
+                    def metric(k, by=by):
+                        got = self._aggs(ix, {by.split(".")[0]: sub[by.split(".")[0]]}, groups[k])[by.split(".")[0]]
+                        v = got.get(by.split(".")[1]) if "." in by else got.get("value")
+                        return (v is None, v if v is not None else 0)
+                    keys.sort(key=metric, reverse=way == "desc")
                 elif way == "desc":
                     keys.reverse()
                 size = opt.get("size", 10)
@@ -1696,7 +1820,11 @@ class Engine:
                         head["key_as_string"] = self._date_text(k)
                     rows.append(bucket(groups[k], **head))
                 out[name] = {"doc_count_error_upper_bound": 0,
-                             "sum_other_doc_count": sum(len(groups[k]) for k in keys[size:]), "buckets": rows}
+                             "sum_other_doc_count": sum(len(groups[k]) for k in keys[size:]),
+                             "buckets": self._bucket_sort(rows, sub)}
+                for row in out[name]["buckets"]:
+                    for key in [k for k, s in (sub or {}).items() if "bucket_sort" in s]:
+                        row.pop(key, None)
             elif kind == "range":
                 rows = []
                 ordered = sorted(opt.get("ranges") or [], key=lambda r: (-math.inf if r.get("from") is None else r["from"],
@@ -1730,6 +1858,7 @@ class Engine:
             elif kind == "missing":
                 have = {i for i, _ in pairs}
                 out[name] = bucket([i for i in ids if i not in have])
+        self._pipeline(out, aggs)
         return out
 
     @staticmethod
