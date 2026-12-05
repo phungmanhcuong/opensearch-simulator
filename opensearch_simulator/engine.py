@@ -417,6 +417,8 @@ class Index:
                         if spec is None:
                             spec = {"properties": {}}
                             props[key] = spec
+                        if "properties" not in spec and spec.get("type") == "object":
+                            spec["properties"] = {}           # an object mapped without sub-fields takes them dynamically
                         if "properties" not in spec:
                             shown = "{" + ", ".join(f"{a}={b}" for a, b in v.items()) + "}"
                             raise Failure(400, "mapper_parsing_exception", f"failed to parse field [{path}] of type "
@@ -457,6 +459,45 @@ CREATED = {"2.18": "136397827", "2.19": "136408627", "3.10": "137317927"}       
 ALLOWED = {"POST, GET": {"2.18": "GET, POST"},
            "HEAD, DELETE, PUT, GET": {"2.18": "DELETE, GET, HEAD, PUT", "3.10": "PUT, HEAD, GET, DELETE"},
            "POST, PUT, GET": {"2.18": "GET, PUT, POST", "3.10": "PUT, POST, GET"}}
+
+
+def sloppy_freq(tokens: list, words: list, slop: int) -> float:
+    """Lucene's SloppyPhraseMatcher for terms that do not repeat: the sum of 1 / (1 + match length) over its matches."""
+    terms = [(n, w) for n, w in enumerate(words) if w != GAP]
+    lists = []
+    for offset, w in terms:
+        found = [p - offset for p, tok in enumerate(tokens) if tok == w]
+        if not found:
+            return 0.0
+        lists.append(found)
+    if len({w for _, w in terms}) != len(terms):          # repeated terms: count the exact matches only
+        return float(sum(1 for p in range(len(tokens) - len(words) + 1)
+                         if all(w == GAP or tokens[p + n] == w for n, w in enumerate(words))))
+    at = [0] * len(lists)
+    end = max(lst[0] for lst in lists)
+    freq = 0.0
+
+    def position(k):
+        return lists[k][at[k]]
+    while True:
+        k = min(range(len(lists)), key=lambda j: (position(j), j))
+        others = [position(j) for j in range(len(lists)) if j != k]
+        nxt = min(others) if others else float("inf")
+        length = end - position(k)
+        done = False
+        while True:
+            if at[k] + 1 >= len(lists[k]):
+                done = True
+                break
+            at[k] += 1
+            end = max(end, position(k))
+            if position(k) > nxt:
+                break
+            length = min(length, end - position(k))
+        if length <= slop:
+            freq += 1.0 / (1 + length)
+        if done:
+            return freq
 
 
 class Engine(More):
@@ -1652,7 +1693,8 @@ class Engine(More):
                     "match_phrase_prefix", "match_bool_prefix") and isinstance(spec, dict):
             for field in spec:
                 mapped = ix.field(field) if isinstance(field, str) and field != "boost" else None
-                old = self.major < (2, 19) and mapped is not None and mapped.get("type") == "keyword"
+                old = self.major < (2, 19) and mapped is not None and mapped.get("type") == "keyword" and \
+                    name in ("term", "terms", "match", "match_phrase")     # 2.18: no doc-values fallback for these
                 if mapped is not None and mapped.get("index") is False and (
                         mapped.get("doc_values") is False or mapped.get("type") == "text" or old):
                     why = f"Cannot search on field [{field}] since it is " + (
@@ -1704,10 +1746,15 @@ class Engine(More):
                                and (ix.field(f) or {}).get("type") == "text"]
                 else:
                     listed.append((name_, float(b) if b else 1.0))
+            tie = float(spec.get("tie_breaker", 0.0))
+            got: dict = {}
             for field, boost in listed:
                 for i, s in self._match(ix, field, {"query": spec["query"], "operator": spec.get("operator", "or")},
                                         phrase=spec.get("type") == "phrase").items():
-                    best[i] = max(best.get(i, 0.0), float32(s * boost))
+                    got.setdefault(i, []).append(float32(s * boost))
+            for i, scores in got.items():                       # the best field, plus tie_breaker times the others
+                best[i] = float32((max(scores) + tie * (sum(scores) - max(scores))) * spec.get("boost", 1.0)) \
+                    if tie or spec.get("boost") is not None else max(scores)
             return best
         if name in ("prefix", "wildcard"):
             field, value = self._one_field(name, spec)
@@ -1790,9 +1837,13 @@ class Engine(More):
         boost = options.get("boost", 1.0)
         if phrase:
             hits = {}
+            slop = int(options.get("slop", 0) or 0)
             for i, d in ix.docs.items():
                 freq = 0
                 for v in d["fields"].get(field) or []:
+                    if slop:
+                        freq += sloppy_freq(v, words, slop)
+                        continue
                     freq += sum(1 for p in range(len(v) - len(words) + 1)
                                 if all(w == GAP or v[p + n] == w for n, w in enumerate(words)))
                 if freq:
@@ -2040,7 +2091,7 @@ class Engine(More):
             matched = [(i, s) for i, s in matched if s >= body["min_score"]]
         sort = body.get("sort")
         sort = [sort] if isinstance(sort, (str, dict)) else sort
-        specs, unmapped, as_float = [], set(), set()
+        specs, unmapped, as_float, unmapped_kind = [], set(), set(), {}
         for s in sort or []:
             if isinstance(s, str):
                 specs.append((s, "desc" if s == "_score" else "asc", None, None))
@@ -2053,6 +2104,7 @@ class Engine(More):
                     as_float.add(field)          # unmapped_type double: the field sorts as a double in every index
                 if opt.get("unmapped_type") and ix.field(field) is None:
                     unmapped.add(field)
+                    unmapped_kind[field] = opt["unmapped_type"]
         plain = not specs or (len(specs) == 1 and specs[0][:2] == ("_score", "desc"))
         rows = []
         for i, score in listed:
@@ -2065,6 +2117,8 @@ class Engine(More):
                     values.append(list(ix.docs).index(i))
                 elif field == "_id":
                     values.append(doc.get("_id", i))
+                elif field in unmapped and unmapped_kind.get(field) in ("keyword", "text"):
+                    values.append(None)                 # an unmapped keyword sorts as missing: null
                 elif field in unmapped:
                     values.append(2 ** 63 - 1 if order == "asc" else -2 ** 63)
                 else:
@@ -2082,6 +2136,12 @@ class Engine(More):
             rows.sort(key=lambda r: -r[1])
         else:
             rows.sort(key=lambda r: tuple(self._key(v, o, m) for v, (_, o, m, _) in zip(r[2], specs)))
+        if body.get("search_after") is not None and body.get("collapse"):
+            why = "cannot use `collapse` in conjunction with `search_after`" if self.major < (3, 0) else (
+                "collapse field and sort field must be the same when use `collapse` in conjunction with `search_after`"
+                if [s[0] for s in specs] != [body["collapse"].get("field")] else None)
+            if why:
+                raise Failure(500, "search_exception", why, in_search=True)
         if body.get("search_after") is not None:
             if not specs:
                 raise bad("Sort must contain at least one field.", in_search=True)
@@ -2124,7 +2184,8 @@ class Engine(More):
                 raise bad(f"Can't load fielddata on [{wanted_field}] because fielddata is unsupported on fields of type "
                           f"[{mapped['type']}]. Use doc values instead.", in_search=True)
         scored = plain or body.get("track_scores") or any(f == "_score" for f, _, _, _ in specs)
-        keep_max = plain or body.get("track_scores") or (self.major >= (3, 0) and specs and specs[0][0] == "_score")
+        keep_max = plain or body.get("track_scores") or (
+            self.major >= (3, 0) and specs and specs[0][:2] == ("_score", "desc"))
         hits = []
         for i, score, values in page:
             hit = {"_index": ix.docs[i].get("_index", ix.name), "_id": ix.docs[i].get("_id", i), "_score": score if scored else None}
@@ -2193,7 +2254,8 @@ class Engine(More):
         if self.major >= (3, 0) and isinstance(body.get("query"), dict) and list(body["query"]) == ["exists"] and \
                 "total" in inner:
             field = (body["query"]["exists"] or {}).get("field")
-            if (ix.field(field) or {}).get("type") == "text":    # 3.x counts only documents with a token of the field
+            if (ix.field(field) or {}).get("type") == "text" and inner["total"]["relation"] == "eq":
+                # 3.x counts only documents with a token of the field
                 inner["total"]["value"] = sum(1 for i, _ in listed if any(
                     len(v) - v.count(GAP) for v in ix.docs[i]["fields"].get(field) or []))
         if aggs:
@@ -2269,6 +2331,21 @@ class Engine(More):
     METRICS = ("avg", "sum", "min", "max", "value_count", "cardinality", "stats")
     BUCKETS = ("terms", "range", "histogram", "filter", "missing")
 
+    @staticmethod
+    def _with_missing(ix, ids: list, opt: dict, pairs: list) -> list:
+        """`missing`: a document without a value of the field counts as having that value."""
+        if opt.get("missing") is None:
+            return pairs
+        have = {i for i, _ in pairs}
+        spec = ix.field(opt.get("field", "")) or {}
+        value = opt["missing"]
+        if spec.get("type") not in (None, "keyword", "text", "boolean") and not isinstance(value, bool):
+            try:
+                value = float(value)
+            except (TypeError, ValueError):
+                pass
+        return pairs + [(i, value) for i in ids if i not in have]
+
     def _check_aggs(self, aggs):
         for name, spec in (aggs or {}).items():
             kinds = [k for k in spec if k not in ("aggs", "aggregations", "meta")]
@@ -2294,6 +2371,8 @@ class Engine(More):
                 raise Failure(400, "x_content_parse_exception", "[1:1] [histogram] failed to parse field [interval]")
             if kind not in ("filter",) and not (spec[kind] or {}).get("field"):
                 raise bad("Required one of fields [field, script], but none were specified. ")
+            if kind == "cardinality" and "execution_hint" in (spec[kind] or {}) and self.major < (2, 19):
+                raise Failure(400, "x_content_parse_exception", "[1:1] [cardinality] unknown field [execution_hint]")
             self._check_aggs(spec.get("aggs", spec.get("aggregations")))
 
     def _values(self, ix: Index, ids: list, field: str) -> list:
@@ -2334,6 +2413,8 @@ class Engine(More):
                 out[name] = more
                 continue
             pairs = self._values(ix, ids, opt["field"])
+            if kind != "terms":
+                pairs = self._with_missing(ix, ids, opt, pairs)
             field_spec = ix.field(opt["field"]) or {}
             if field_spec.get("type") == "keyword":           # a keyword keeps each distinct value of a document once
                 pairs = list(dict.fromkeys(pairs))
@@ -2346,6 +2427,10 @@ class Engine(More):
             if kind == "value_count":
                 out[name] = {"value": len(pairs)}
             elif kind == "cardinality":
+                hint = opt.get("execution_hint")
+                if hint is not None and hint not in ("direct", "ordinals"):
+                    raise Failure(400, "illegal_argument_exception", f"Unknown execution_hint: [{hint}], expected any of "
+                                                                     "[direct, ordinals]", in_search=True)
                 out[name] = {"value": len({v for _, v in pairs})}
             elif kind in ("avg", "sum", "min", "max"):
                 if kind == "sum":

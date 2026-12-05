@@ -857,6 +857,8 @@ class More:
             out = {"buckets": [bucket(groups[k], key=dict(zip(names, k))) for k in page]}
             return {"after_key": dict(zip(names, page[-1])), **out} if page else out
         pairs = self._values(ix, ids, opt["field"]) if opt.get("field") else []
+        if kind in ("percentiles", "percentile_ranks", "extended_stats"):
+            pairs = self._with_missing(ix, ids, opt, pairs)
         spec = ix.field(opt.get("field", "")) or {}
         numbers = sorted(float(v) for _, v in pairs if not isinstance(v, str))
         if kind == "percentiles":
@@ -881,6 +883,8 @@ class More:
                 n = len(numbers)
                 if not n:
                     return None
+                if self.major < (3, 0) and n > 1 and x >= numbers[-1]:
+                    return 100.0                      # t-digest 3.2: the largest value ranks at 100
                 if self.major >= (3, 0):          # t-digest 3.3: each value sits at the middle of its own slot
                     if x < numbers[0]:
                         return 0.0
