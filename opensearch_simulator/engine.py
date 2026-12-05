@@ -913,7 +913,9 @@ class Engine(More):
         if flt is not None:
             query = {"bool": {"must": [query or {"match_all": {}}], "filter": [flt]}}
         parts = getattr(ix, "parts", 1)
-        return 200, {"count": len(self._matching(ix, query)), "_shards": {"total": parts, "successful": parts, "skipped": 0, "failed": 0}}
+        count = len(self._matching(ix, query))
+        early = {"terminated_early": count > int(params["terminate_after"])} if params.get("terminate_after") else {}
+        return 200, {**early, "count": count, "_shards": {"total": parts, "successful": parts, "skipped": 0, "failed": 0}}
 
     def _msearch(self, default: Optional[str], body, params: dict) -> tuple:
         if isinstance(body, str):
@@ -1941,10 +1943,10 @@ class Engine(More):
         return v
 
     @staticmethod
-    def _key(value, order: str):
-        """A sort key that puts values in `order`; None (a missing keyword) and the infinities go last."""
+    def _key(value, order: str, missing=None):
+        """A sort key that puts values in `order`; None (a missing keyword) goes last, or first when asked."""
         if value is None:
-            return (1, 0)
+            return (-1, 0) if missing == "_first" else (1, 0)
         if value == "Infinity":
             value = math.inf
         elif value == "-Infinity":
@@ -2024,7 +2026,7 @@ class Engine(More):
         if plain:
             rows.sort(key=lambda r: -r[1])
         else:
-            rows.sort(key=lambda r: tuple(self._key(v, o) for v, (_, o, _) in zip(r[2], specs)))
+            rows.sort(key=lambda r: tuple(self._key(v, o, m) for v, (_, o, m) in zip(r[2], specs)))
         if body.get("search_after") is not None:
             if not specs:
                 raise bad("Sort must contain at least one field.", in_search=True)
@@ -2034,9 +2036,9 @@ class Engine(More):
             if len(body["search_after"]) != len(specs):
                 raise bad(f"search_after has {len(body['search_after'])} value(s) but sort has {len(specs)}.", in_search=True)
         if body.get("search_after") is not None and not plain:
-            after = tuple(self._key(float(v) if isinstance(v, int) and isinstance(r, float) else v, o)
-                          for v, (_, o, _), r in zip(body["search_after"], specs, rows[0][2] if rows else []))
-            rows = [r for r in rows if tuple(self._key(v, o) for v, (_, o, _) in zip(r[2], specs)) > after]
+            after = tuple(self._key(float(v) if isinstance(v, int) and isinstance(r, float) else v, o, m)
+                          for v, (_, o, m), r in zip(body["search_after"], specs, rows[0][2] if rows else []))
+            rows = [r for r in rows if tuple(self._key(v, o, m) for v, (_, o, m) in zip(r[2], specs)) > after]
         collapse = (body.get("collapse") or {}).get("field")
         if collapse:
             seen, kept = set(), []
@@ -2084,7 +2086,10 @@ class Engine(More):
                 hit.pop("_id", None)
             if source is not None:
                 hit["_source"] = source
-            wanted = [f if isinstance(f, str) else f.get("field") for f in (body.get("docvalue_fields") or []) + (body.get("fields") or [])]
+            asked = (body.get("docvalue_fields") or []) + (body.get("fields") or [])
+            wanted = [f if isinstance(f, str) else f.get("field") for f in asked]
+            formats = {f["field"]: f["format"] for f in asked if isinstance(f, dict) and f.get("format")}
+            from_values = {f if isinstance(f, str) else f.get("field") for f in body.get("docvalue_fields") or []}
             if collapse:
                 wanted.append(collapse)
             shown = {}
@@ -2093,7 +2098,10 @@ class Engine(More):
                     values_ = doc["fields"].get(field)
                     spec_ = ix.field(field) or {}
                     if values_ and spec_.get("type") != "text":
-                        shown[field] = [self._date_text(v) if spec_.get("type") == "date" else v for v in values_]
+                        if pattern in from_values:            # doc values are kept sorted; equal keywords once
+                            values_ = sorted(set(values_)) if spec_.get("type") == "keyword" else sorted(values_)
+                        as_date = (lambda v: self._java_date(v, formats[pattern])) if formats.get(pattern) else self._date_text
+                        shown[field] = [as_date(v) if spec_.get("type") == "date" else v for v in values_]
                     elif values_ and field in (body.get("fields") or []):
                         raw = doc["source"].get(field)
                         shown[field] = raw if isinstance(raw, list) else [raw]

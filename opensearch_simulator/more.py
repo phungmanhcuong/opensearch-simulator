@@ -765,9 +765,15 @@ class More:
             return bucket(list(ix.docs))
         if kind == "filters":
             given = opt.get("filters") or {}
+            queries = list(given.values()) if isinstance(given, dict) else list(given)
+            sets = [set(self._query(ix, q)) for q in queries]
+            rows = [bucket([i for i in ids if i in found]) for found in sets]
+            other = opt.get("other_bucket_key") or ("_other_" if opt.get("other_bucket") else None)
+            if other:
+                rows.append(bucket([i for i in ids if not any(i in found for found in sets)]))
             if isinstance(given, dict):
-                return {"buckets": {k: bucket([i for i in ids if i in self._query(ix, q)]) for k, q in given.items()}}
-            return {"buckets": [bucket([i for i in ids if i in self._query(ix, q)]) for q in given]}
+                return {"buckets": dict(zip(list(given) + ([other] if other else []), rows))}
+            return {"buckets": rows}
         if kind == "top_hits":
             body = {"query": {"ids": {"values": [ix.docs[i].get("_id", i) for i in ids]}}, "size": opt.get("size", 3)}
             for key in ("sort", "_source", "from"):
@@ -798,17 +804,29 @@ class More:
             if any(f is None for f in fields):
                 from .engine import NotSimulated
                 raise NotSimulated("composite sources other than terms are not simulated")
+            import functools
+            options = [next(iter(s.values())).get("terms", {}) for s in sources]
             groups: dict = {}
             for i in ids:
                 values = [(ix.docs[i]["fields"].get(f) or [None]) for f in fields]
-                if any(v == [None] for v in values):
+                if any(v == [None] and not o.get("missing_bucket") for v, o in zip(values, options)):
                     continue
                 key = tuple(v[0] for v in values)
                 groups.setdefault(key, []).append(i)
-            keys = sorted(groups)
+
+            def compare(a, b):                                # a missing value is the smallest one
+                for x, y, o in zip(a, b, options):
+                    if x == y:
+                        continue
+                    less = x is None or (y is not None and x < y)
+                    way = -1 if less else 1
+                    return -way if str(o.get("order", "asc")).lower() == "desc" else way
+                return 0
+            keys = sorted(groups, key=functools.cmp_to_key(compare))
             after = opt.get("after")
             if after:
-                keys = [k for k in keys if k > tuple(after[n] for n in names)]
+                edge = tuple(after.get(n) for n in names)
+                keys = [k for k in keys if compare(k, edge) > 0]
             page = keys[:opt.get("size", 10)]
             out = {"buckets": [bucket(groups[k], key=dict(zip(names, k))) for k in page]}
             return {"after_key": dict(zip(names, page[-1])), **out} if page else out
@@ -862,15 +880,16 @@ class More:
             squares = sum(x * x for x in numbers)
             var = (squares - total * total / n) / n
             sampling = (squares - total * total / n) / (n - 1) if n > 1 else None
+            nan = None if n > 1 else "NaN"                    # one value has no sampling variance: the node prints NaN
             sigma = float(opt.get("sigma", 2))
             dev, dev_s = math.sqrt(max(var, 0.0)), (math.sqrt(sampling) if sampling is not None else None)
             return {"count": n, "min": numbers[0], "max": numbers[-1], "avg": avg, "sum": total, "sum_of_squares": squares,
-                    "variance": var, "variance_population": var, "variance_sampling": sampling, "std_deviation": dev,
-                    "std_deviation_population": dev, "std_deviation_sampling": dev_s,
+                    "variance": var, "variance_population": var, "variance_sampling": sampling if n > 1 else nan, "std_deviation": dev,
+                    "std_deviation_population": dev, "std_deviation_sampling": dev_s if n > 1 else nan,
                     "std_deviation_bounds": {"upper": avg + sigma * dev, "lower": avg - sigma * dev,
                                              "upper_population": avg + sigma * dev, "lower_population": avg - sigma * dev,
-                                             "upper_sampling": None if dev_s is None else avg + sigma * dev_s,
-                                             "lower_sampling": None if dev_s is None else avg - sigma * dev_s}}
+                                             "upper_sampling": nan if dev_s is None else avg + sigma * dev_s,
+                                             "lower_sampling": nan if dev_s is None else avg - sigma * dev_s}}
         if kind in ("date_histogram", "date_range") and opt.get("field") and spec.get("type") != "date":
             raise bad(f"Field [{opt['field']}] of type [{spec.get('type')}] is not supported for aggregation [{kind}]",
                       in_search=True)
