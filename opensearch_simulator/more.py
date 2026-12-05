@@ -277,9 +277,33 @@ class More:
         return {"pit_id": token, "_shards": {"total": 1, "successful": 1, "skipped": 0, "failed": 0},
                 "creation_time": int(time.time() * 1000)}
 
+    def _pit_version(self, token):
+        """3.x reads the version at the start of a point-in-time id first: a made-up id names a version it refuses."""
+        if self.major < (3, 0) or not isinstance(token, str):
+            return None
+        import base64
+        try:
+            raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
+        except ValueError:
+            return None
+        number = shift = 0
+        for at, byte in enumerate(raw[:5]):
+            number |= (byte & 0x7F) << shift
+            shift += 7
+            if not byte & 0x80:
+                break
+        else:
+            return None
+        if number & 0x08000000:
+            return None
+        return Failure(500, "unsupported_version_exception", f"Unsupported version [ES {number // 1000000 % 100}."
+                                                             f"{number // 10000 % 100}.{number // 100 % 100}]")
+
     def _pit_search(self, body: dict, params: dict) -> dict:
         pit = body["pit"]
         token = pit.get("id") if isinstance(pit, dict) else None
+        if not self._is_token(token, "pit") and self._pit_version(token):
+            raise self._pit_version(token)
         if not self._is_token(token, "pit"):
             raise Failure(400, "illegal_argument_exception", f"invalid id: [{token}]")
         state = self.__dict__.setdefault("pits", {}).get(token)
@@ -304,6 +328,8 @@ class More:
         ids = list(pits) if parts[2:3] == ["_all"] else body.get("pit_id") or []
         ids = ids if isinstance(ids, list) else [ids]
         for token in ids:
+            if not self._is_token(token, "pit") and self._pit_version(token):
+                raise self._pit_version(token)
             if not self._is_token(token, "pit"):
                 raise Failure(400, "illegal_argument_exception", f"invalid id: [{token}]")
         out = []
@@ -839,6 +865,9 @@ class More:
                 if not numbers:
                     values[str(float(q))] = None
                     continue
+                if self.major >= (3, 0):             # t-digest 3.3 (3.x): single values are not interpolated
+                    values[str(float(q))] = numbers[min(int(math.floor(q / 100 * len(numbers))), len(numbers) - 1)]
+                    continue
                 at = min(max(q / 100 * len(numbers) - 0.5, 0), len(numbers) - 1)
                 low = int(math.floor(at))
                 high = min(low + 1, len(numbers) - 1)
@@ -852,6 +881,16 @@ class More:
                 n = len(numbers)
                 if not n:
                     return None
+                if self.major >= (3, 0):          # t-digest 3.3: each value sits at the middle of its own slot
+                    if x < numbers[0]:
+                        return 0.0
+                    if x > numbers[-1]:
+                        return 100.0
+                    same = [k for k, v in enumerate(numbers) if v == x]
+                    if same:
+                        return (sum(same) / len(same) + 0.5) / n * 100
+                    k = max(k for k, v in enumerate(numbers) if v < x)
+                    return (k + 0.5 + (x - numbers[k]) / (numbers[k + 1] - numbers[k])) / n * 100
                 if n == 1:
                     return 0.0 if x < numbers[0] else 100.0
                 left = right = (numbers[1] - numbers[0]) / 2

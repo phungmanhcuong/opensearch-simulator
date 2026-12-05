@@ -2073,9 +2073,10 @@ class Engine(More):
                         value = "Infinity" if value > 0 else "-Infinity"
                     values.append(value)
             rows.append((i, score, values))
-        if self.major >= (3, 0) and specs and specs[0][2] is None and specs[0][0] not in ("_score", "_doc", "_id") \
+        if self.major >= (3, 0) and len(specs) == 1 and specs[0][2] is None and specs[0][0] not in ("_score", "_doc", "_id") \
+                and body.get("query") == {"match_all": {}} \
                 and (ix.field(specs[0][0]) or {}).get("type") not in (None, "keyword", "boolean", "text"):
-            first = specs[0][0]                     # 3.x skips documents without a value of the first numeric sort
+            first = specs[0][0]       # 3.x, match_all sorted on one numeric field: documents without a value are skipped
             rows = [r for r in rows if ix.docs[r[0]]["fields"].get(first)]
         if plain:
             rows.sort(key=lambda r: -r[1])
@@ -2123,7 +2124,7 @@ class Engine(More):
                 raise bad(f"Can't load fielddata on [{wanted_field}] because fielddata is unsupported on fields of type "
                           f"[{mapped['type']}]. Use doc values instead.", in_search=True)
         scored = plain or body.get("track_scores") or any(f == "_score" for f, _, _, _ in specs)
-        keep_max = plain or body.get("track_scores")
+        keep_max = plain or body.get("track_scores") or (self.major >= (3, 0) and specs and specs[0][0] == "_score")
         hits = []
         for i, score, values in page:
             hit = {"_index": ix.docs[i].get("_index", ix.name), "_id": ix.docs[i].get("_id", i), "_score": score if scored else None}
@@ -2184,8 +2185,10 @@ class Engine(More):
         out = {"took": 1, "timed_out": False, "_shards": dict(SHARDS), "hits": inner}
         if body.get("terminate_after"):
             out = {"took": 1, "timed_out": False, "terminated_early": reached, "_shards": dict(SHARDS), "hits": inner}
-        elif self.major >= (3, 0) and aggs and size == 0 and matched and body.get("post_filter") is None and \
-                not self._has_nested(ix.properties):          # 3.x: aggregations alone stop the hit collection
+        elif self.major >= (3, 0) and aggs and size == 0 and body.get("query") != {"match_none": {}} and \
+                body.get("post_filter") is None and \
+                not (self._has_nested(ix.properties) and body.get("query") in (None, {"match_all": {}})):
+            # 3.x: aggregations alone stop the hit collection, unless match_all is wrapped to skip nested documents
             out = {"took": 1, "timed_out": False, "terminated_early": True, "_shards": dict(SHARDS), "hits": inner}
         if self.major >= (3, 0) and isinstance(body.get("query"), dict) and list(body["query"]) == ["exists"] and \
                 "total" in inner:

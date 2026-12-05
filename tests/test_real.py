@@ -10,7 +10,35 @@ from conftest import FIX, VERSIONS, load, replay, scenario_files
 
 # share of scenarios that must agree, per version and recording file (measured; raise when a fix raises it).
 # The held-out files were scored once with the engine frozen: their misses are listed in docs/limits.md, not fixed.
-FLOORS = {}
+FLOORS = {
+    ('2.18', 'base.json'): 1.0,
+    ('2.18', 'features_0_2.json'): 0.72,
+    ('2.18', 'gemini_r1a.json'): 0.97,
+    ('2.18', 'gemini_r1b.json'): 0.89,
+    ('2.18', 'gemini_r2a.json'): 0.82,
+    ('2.18', 'gemini_r2b.json'): 0.82,
+    ('2.18', 'holdout_a.json'): 0.92,
+    ('2.18', 'holdout_b.json'): 0.9,
+    ('2.18', 'more_0_2.json'): 1.0,
+    ('2.19', 'base.json'): 1.0,
+    ('2.19', 'features_0_2.json'): 0.72,
+    ('2.19', 'gemini_r1a.json'): 0.97,
+    ('2.19', 'gemini_r1b.json'): 0.89,
+    ('2.19', 'gemini_r2a.json'): 0.82,
+    ('2.19', 'gemini_r2b.json'): 0.82,
+    ('2.19', 'holdout_a.json'): 0.92,
+    ('2.19', 'holdout_b.json'): 0.9,
+    ('2.19', 'more_0_2.json'): 1.0,
+    ('3.10', 'base.json'): 1.0,
+    ('3.10', 'features_0_2.json'): 0.72,
+    ('3.10', 'gemini_r1a.json'): 0.97,
+    ('3.10', 'gemini_r1b.json'): 0.89,
+    ('3.10', 'gemini_r2a.json'): 0.82,
+    ('3.10', 'gemini_r2b.json'): 0.82,
+    ('3.10', 'holdout_a.json'): 0.92,
+    ('3.10', 'holdout_b.json'): 0.9,
+    ('3.10', 'more_0_2.json'): 1.0,
+}
 
 
 @pytest.mark.parametrize("version,name", [(v, n) for v in VERSIONS for n in scenario_files()])
