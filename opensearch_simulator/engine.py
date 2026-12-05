@@ -357,6 +357,10 @@ class Index:
                 elif kind == "boolean":
                     cause = {"type": "illegal_argument_exception",
                              "reason": f"Failed to parse value [{shown}] as only [true] or [false] are allowed."}
+                elif kind in ("byte", "short") and re.fullmatch(r"-?\d+", shown.strip()) and \
+                        not -2 ** INTS[kind] <= int(shown) < 2 ** INTS[kind]:
+                    cause = {"type": "illegal_argument_exception",          # a whole number outside a byte or short
+                             "reason": f"Value [{shown}] is out of range for a {kind}"}
                 else:
                     cause = {"type": "number_format_exception" if kind in FLOATS else "illegal_argument_exception",
                              "reason": f'For input string: "{shown}"'}
@@ -1911,7 +1915,7 @@ class Engine(More):
         return [(i, scores[i]) for i in ix.docs if i in scores]
 
     # ------------------------------------------------------------------------------------------- search
-    def _sort_value(self, ix: Index, doc: dict, field: str, order: str, missing=None):
+    def _sort_value(self, ix: Index, doc: dict, field: str, order: str, missing=None, mode=None):
         spec = ix.field(field)
         if spec is None:
             raise Failure(400, "query_shard_exception", f"No mapping found for [{field}] in order to sort on", in_search=True)
@@ -1935,7 +1939,21 @@ class Engine(More):
                 return "Infinity" if high else "-Infinity"
             top = 2 ** (63 if kind in ("long", "date") else 31)
             return top - 1 if high else -top
-        v = min(values) if order == "asc" else max(values)
+        if mode in ("avg", "sum", "median") and kind not in ("keyword", "boolean"):
+            nums = sorted(float(x) for x in values)
+            if mode == "sum":
+                v = sum(nums)
+            elif mode == "avg":
+                v = sum(nums) / len(nums)
+            else:
+                mid = len(nums) // 2
+                v = nums[mid] if len(nums) % 2 else (nums[mid - 1] + nums[mid]) / 2
+            if kind not in FLOATS:      # a whole-number field gives a whole number, halves rounded up (recorded)
+                v = int(math.floor(v + 0.5))
+        elif mode in ("min", "max"):
+            v = min(values) if mode == "min" else max(values)
+        else:
+            v = min(values) if order == "asc" else max(values)
         if kind == "boolean":
             return 1 if v else 0
         if kind in FLOATS:
@@ -1999,11 +2017,12 @@ class Engine(More):
         specs, unmapped = [], set()
         for s in sort or []:
             if isinstance(s, str):
-                specs.append((s, "desc" if s == "_score" else "asc", None))
+                specs.append((s, "desc" if s == "_score" else "asc", None, None))
             else:
                 (field, opt), = s.items()
                 opt = {"order": opt} if isinstance(opt, str) else opt
-                specs.append((field, opt.get("order", "desc" if field == "_score" else "asc"), opt.get("missing")))
+                specs.append((field, opt.get("order", "desc" if field == "_score" else "asc"), opt.get("missing"),
+                              opt.get("mode")))
                 if opt.get("unmapped_type") and ix.field(field) is None:
                     unmapped.add(field)
         plain = not specs or (len(specs) == 1 and specs[0][:2] == ("_score", "desc"))
@@ -2011,7 +2030,7 @@ class Engine(More):
         for i, score in listed:
             doc = ix.docs[i]
             values = []
-            for field, order, missing in specs:
+            for field, order, missing, mode in specs:
                 if field == "_score":
                     values.append(float32_text(score))
                 elif field == "_doc":
@@ -2021,12 +2040,12 @@ class Engine(More):
                 elif field in unmapped:
                     values.append(2 ** 63 - 1 if order == "asc" else -2 ** 63)
                 else:
-                    values.append(self._sort_value(ix, doc, field, order, missing))
+                    values.append(self._sort_value(ix, doc, field, order, missing, mode))
             rows.append((i, score, values))
         if plain:
             rows.sort(key=lambda r: -r[1])
         else:
-            rows.sort(key=lambda r: tuple(self._key(v, o, m) for v, (_, o, m) in zip(r[2], specs)))
+            rows.sort(key=lambda r: tuple(self._key(v, o, m) for v, (_, o, m, _) in zip(r[2], specs)))
         if body.get("search_after") is not None:
             if not specs:
                 raise bad("Sort must contain at least one field.", in_search=True)
@@ -2037,8 +2056,8 @@ class Engine(More):
                 raise bad(f"search_after has {len(body['search_after'])} value(s) but sort has {len(specs)}.", in_search=True)
         if body.get("search_after") is not None and not plain:
             after = tuple(self._key(float(v) if isinstance(v, int) and isinstance(r, float) else v, o, m)
-                          for v, (_, o, m), r in zip(body["search_after"], specs, rows[0][2] if rows else []))
-            rows = [r for r in rows if tuple(self._key(v, o, m) for v, (_, o, m) in zip(r[2], specs)) > after]
+                          for v, (_, o, m, _), r in zip(body["search_after"], specs, rows[0][2] if rows else []))
+            rows = [r for r in rows if tuple(self._key(v, o, m) for v, (_, o, m, _) in zip(r[2], specs)) > after]
         collapse = (body.get("collapse") or {}).get("field")
         if collapse:
             seen, kept = set(), []
@@ -2068,7 +2087,7 @@ class Engine(More):
             if mapped is not None and mapped.get("doc_values") is False:
                 raise bad(f"Can't load fielddata on [{wanted_field}] because fielddata is unsupported on fields of type "
                           f"[{mapped['type']}]. Use doc values instead.", in_search=True)
-        scored = plain or body.get("track_scores") or any(f == "_score" for f, _, _ in specs)
+        scored = plain or body.get("track_scores") or any(f == "_score" for f, _, _, _ in specs)
         keep_max = plain or body.get("track_scores")
         hits = []
         for i, score, values in page:
@@ -2088,8 +2107,12 @@ class Engine(More):
                 hit["_source"] = source
             asked = (body.get("docvalue_fields") or []) + (body.get("fields") or [])
             wanted = [f if isinstance(f, str) else f.get("field") for f in asked]
-            formats = {f["field"]: f["format"] for f in asked if isinstance(f, dict) and f.get("format")}
-            from_values = {f if isinstance(f, str) else f.get("field") for f in body.get("docvalue_fields") or []}
+            by_fields = {f if isinstance(f, str) else f.get("field") for f in body.get("fields") or []}
+            # a field also asked for under "fields" is shown as the fields API shows it (recorded)
+            formats = {f["field"]: f["format"] for f in (body.get("fields") or []) if isinstance(f, dict) and f.get("format")}
+            formats.update({f["field"]: f["format"] for f in body.get("docvalue_fields") or []
+                            if isinstance(f, dict) and f.get("format") and f["field"] not in by_fields})
+            from_values = {f if isinstance(f, str) else f.get("field") for f in body.get("docvalue_fields") or []} - by_fields
             if collapse:
                 wanted.append(collapse)
             shown = {}

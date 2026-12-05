@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- Found by the 0.2.0 held-out file, each from its recording of OpenSearch 2.19.1: sort `mode` (`min`, `max`, `sum`,
+  `avg`, `median`) on multi-valued fields, whole numbers rounded half up for integer fields; a field named in both
+  `fields` and `docvalue_fields` is shown as the fields API shows it; a whole number out of range for a `byte` or
+  `short` field gives the "out of range" cause.
+
 ## [0.2.0] - 2026-12-05
 
 ### Added
