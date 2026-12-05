@@ -1,0 +1,3686 @@
+[
+ {
+  "name": "doc_create_conflict_and_delete_version_bump",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "n": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_create/1?refresh=true",
+    "body": {
+     "title": "first",
+     "n": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_create/1?refresh=true",
+    "body": {
+     "title": "dup",
+     "n": 2
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?op_type=create&refresh=true",
+    "body": {
+     "title": "dup2",
+     "n": 3
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "title": "overwritten",
+     "n": 4
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_doc/1?refresh=true"
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_doc/1?refresh=true"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_create/1?refresh=true",
+    "body": {
+     "title": "recreated",
+     "n": 5
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: duplicate _create and op_type=create return 409 version_conflict_engine_exception, and recreating a deleted id keeps incrementing _version (to 4) rather than resetting to 1."
+ },
+ {
+  "name": "update_doc_upsert_doc_as_upsert_detect_noop",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "keyword"
+       },
+       "n": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?refresh=true",
+    "body": {
+     "doc": {
+      "title": "missing",
+      "n": 1
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?refresh=true",
+    "body": {
+     "doc": {
+      "title": "init",
+      "n": 1
+     },
+     "doc_as_upsert": true
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?refresh=true",
+    "body": {
+     "doc": {
+      "title": "init"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?refresh=true",
+    "body": {
+     "doc": {
+      "title": "init"
+     },
+     "detect_noop": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/2?refresh=true",
+    "body": {
+     "doc": {
+      "title": "from_doc",
+      "n": 2
+     },
+     "upsert": {
+      "title": "from_upsert",
+      "n": 20
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/2?refresh=true",
+    "body": {
+     "doc": {
+      "title": "from_doc",
+      "n": 2
+     },
+     "upsert": {
+      "title": "ignored",
+      "n": 99
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/3?refresh=true",
+    "body": {
+     "doc": {
+      "title": "bad"
+     },
+     "doc_as_upsert": true,
+     "upsert": {
+      "title": "also_bad"
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/2"
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: detect_noop leaves _version and _seq_no unchanged with result=noop, detect_noop=false bumps them, upsert overrides doc on create, and combining doc_as_upsert with upsert returns 400."
+ },
+ {
+  "name": "update_simple_scripts_and_delete_op",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "status": {
+        "type": "keyword"
+       },
+       "n": {
+        "type": "integer"
+       },
+       "temp": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "status": "new",
+     "n": 1,
+     "temp": "dropme"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?refresh=true",
+    "body": {
+     "script": {
+      "source": "ctx._source.n += 1"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?refresh=true",
+    "body": {
+     "script": {
+      "source": "ctx._source.status = params.x",
+      "params": {
+       "x": "active"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?refresh=true",
+    "body": {
+     "script": {
+      "source": "ctx._source.remove('temp')"
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?refresh=true",
+    "body": {
+     "script": {
+      "source": "if (ctx._source.n >= 2) { ctx.op = 'delete' } else { ctx._source.n += 1 }"
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/2?refresh=true",
+    "body": {
+     "script": {
+      "source": "ctx._source.n += 1"
+     },
+     "upsert": {
+      "status": "seeded",
+      "n": 10
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/2"
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: simple Painless scripts mutate, remove fields, and set ctx.op='delete' returning result=deleted, while script+upsert on a missing doc inserts upsert without running the script."
+ },
+ {
+  "name": "occ_if_seq_no_and_if_primary_term_crud",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "v": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "v": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?if_seq_no=0&refresh=true",
+    "body": {
+     "v": 2
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?if_seq_no=0&if_primary_term=1&refresh=true",
+    "body": {
+     "v": 2
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?if_seq_no=0&if_primary_term=1&refresh=true",
+    "body": {
+     "v": 3
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_doc/1?if_seq_no=0&if_primary_term=1&refresh=true"
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_doc/1?if_seq_no=1&if_primary_term=1&refresh=true"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: stale if_seq_no/if_primary_term returns 409 on index and delete, passing only if_seq_no without if_primary_term returns 400 validation error, and matching pairs succeed."
+ },
+ {
+  "name": "occ_version_type_external_and_external_gte",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "v": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?version=10&version_type=external&refresh=true",
+    "body": {
+     "v": 10
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?version=10&version_type=external&refresh=true",
+    "body": {
+     "v": 100
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?version=10&version_type=external_gte&refresh=true",
+    "body": {
+     "v": 11
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?version=9&version_type=external_gte&refresh=true",
+    "body": {
+     "v": 9
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?version=15&version_type=external&refresh=true",
+    "body": {
+     "v": 15
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?version=20&refresh=true",
+    "body": {
+     "v": 20
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: external requires strictly greater version, external_gte allows equal version, and supplying version with default internal version_type returns 400."
+ },
+ {
+  "name": "occ_update_external_rejected_and_delete_tombstone",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "v": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?version=5&version_type=external&refresh=true",
+    "body": {
+     "v": 5
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?version=6&version_type=external&refresh=true",
+    "body": {
+     "doc": {
+      "v": 6
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?if_seq_no=0&if_primary_term=1&refresh=true",
+    "body": {
+     "doc": {
+      "v": 6
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?if_seq_no=0&if_primary_term=1&refresh=true",
+    "body": {
+     "doc": {
+      "v": 7
+     }
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_doc/1?version=8&version_type=external&refresh=true"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?version=7&version_type=external&refresh=true",
+    "body": {
+     "v": 7
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?version=8&version_type=external_gte&refresh=true",
+    "body": {
+     "v": 8
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: _update supports if_seq_no/if_primary_term but rejects version_type=external with 400, and deleting with external version retains a tombstone that blocks lower versions."
+ },
+ {
+  "name": "bulk_mixed_actions_and_per_item_errors",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "keyword"
+       },
+       "count": {
+        "type": "integer",
+        "coerce": false
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "title": "one",
+      "count": 1
+     },
+     {
+      "create": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "title": "dup",
+      "count": 2
+     },
+     {
+      "update": {
+       "_index": "${i1}",
+       "_id": "99"
+      }
+     },
+     {
+      "doc": {
+       "title": "missing"
+      }
+     },
+     {
+      "update": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "doc": {
+       "count": 10
+      }
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "title": "bad",
+      "count": "not_an_int"
+     },
+     {
+      "delete": {
+       "_index": "${i1}",
+       "_id": "88"
+      }
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "title": "three",
+      "count": 3
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "delete": {
+       "_index": "${i1}",
+       "_id": "77"
+      }
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: mixed bulk returns HTTP 200 with per-item 409/404/400 errors and errors=true, whereas a bulk containing only delete of a missing doc has item status 404 yet errors=false."
+ },
+ {
+  "name": "bulk_removed_batch_size_parameter",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?batch_size=2&refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "title": "alpha"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "title": "beta"
+     }
+    ]
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count"
+   }
+  ],
+  "expect": "Differs between 2.18/2.19 and 3.10: PR #14283 removed the deprecated batch_size parameter from _bulk in 3.0.0, so /_bulk?batch_size=2 succeeds (200) on 2.18 and 2.19 but fails (400 illegal_argument_exception) on 3.10."
+ },
+ {
+  "name": "bulk_512_byte_id_validation_boundary",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "label": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      }
+     },
+     {
+      "label": "exact_512"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefx"
+      }
+     },
+     {
+      "label": "too_long_index"
+     },
+     {
+      "update": {
+       "_index": "${i1}",
+       "_id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefy"
+      }
+     },
+     {
+      "doc": {
+       "label": "too_long_update"
+      },
+      "doc_as_upsert": true
+     }
+    ]
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count"
+   }
+  ],
+  "expect": "Consistent across 2.18, 2.19 and 3.10 (PR #8039 backported to 2.9+ and in 3.0): exact 512-byte _id succeeds (201) while 513-byte _id fails per-item (400) for both bulk index and bulk update with doc_as_upsert; traps emulators missing byte-length validation."
+ },
+ {
+  "name": "bulk_index_scoped_override_and_occ_headers",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "v": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "v": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "v": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_id": "1",
+       "if_seq_no": 0,
+       "if_primary_term": 1
+      }
+     },
+     {
+      "v": 2
+     },
+     {
+      "index": {
+       "_id": "1",
+       "if_seq_no": 0,
+       "if_primary_term": 1
+      }
+     },
+     {
+      "v": 3
+     },
+     {
+      "index": {
+       "_index": "${i2}",
+       "_id": "10",
+       "version": 5,
+       "version_type": "external"
+      }
+     },
+     {
+      "v": 50
+     },
+     {
+      "index": {
+       "_index": "${i2}",
+       "_id": "10",
+       "version": 5,
+       "version_type": "external"
+      }
+     },
+     {
+      "v": 51
+     }
+    ]
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_doc/10"
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: index-scoped /${i1}/_bulk defaults omitted _index to ${i1}, allows per-item _index override to ${i2}, and enforces if_seq_no/if_primary_term and external version headers per item."
+ },
+ {
+  "name": "mget_global_index_scoped_source_filtering",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "keyword"
+       },
+       "secret": {
+        "type": "keyword"
+       },
+       "meta": {
+        "properties": {
+         "a": {
+          "type": "integer"
+         },
+         "b": {
+          "type": "integer"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "keyword"
+       },
+       "secret": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "title": "doc1",
+     "secret": "s1",
+     "meta": {
+      "a": 1,
+      "b": 2
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}/_doc/2?refresh=true",
+    "body": {
+     "title": "doc2",
+     "secret": "s2"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_mget",
+    "body": {
+     "docs": [
+      {
+       "_index": "${i1}",
+       "_id": "1",
+       "_source": {
+        "includes": [
+         "title",
+         "meta.a"
+        ]
+       }
+      },
+      {
+       "_index": "${i1}",
+       "_id": "1",
+       "_source": false
+      },
+      {
+       "_index": "${i2}",
+       "_id": "2",
+       "_source": {
+        "excludes": [
+         "secret"
+        ]
+       }
+      },
+      {
+       "_index": "${i2}",
+       "_id": "missing"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_mget?_source_excludes=secret,meta.b",
+    "body": {
+     "ids": [
+      "1",
+      "missing"
+     ]
+    }
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: global /_mget preserves item order with per-doc _source filters and found=false entries, while index-scoped /${i1}/_mget supports ids shorthand with URL _source_excludes."
+ },
+ {
+  "name": "mget_missing_index_and_closed_index_errors",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index",
+   "i3": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "k": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "k": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "k": "open"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}/_doc/1?refresh=true",
+    "body": {
+     "k": "will_close"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i2}/_close"
+   },
+   {
+    "method": "POST",
+    "path": "/_mget",
+    "body": {
+     "docs": [
+      {
+       "_index": "${i1}",
+       "_id": "1"
+      },
+      {
+       "_index": "${i2}",
+       "_id": "1"
+      },
+      {
+       "_index": "${i3}",
+       "_id": "1"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i2}/_mget",
+    "body": {
+     "ids": [
+      "1"
+     ]
+    }
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: global /_mget returns HTTP 200 with per-item index_closed_exception and index_not_found_exception objects rather than failing the whole request, while index-scoped /${i2}/_mget on a closed index fails."
+ },
+ {
+  "name": "mget_realtime_false_and_version_conflict",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "index.refresh_interval": "-1"
+     },
+     "mappings": {
+      "properties": {
+       "k": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "k": "refreshed"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=false",
+    "body": {
+     "k": "unflushed"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_mget?realtime=false",
+    "body": {
+     "ids": [
+      "1",
+      "2"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_mget?realtime=true",
+    "body": {
+     "ids": [
+      "1",
+      "2"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_mget",
+    "body": {
+     "docs": [
+      {
+       "_id": "1",
+       "version": 1
+      },
+      {
+       "_id": "1",
+       "version": 99
+      }
+     ]
+    }
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: with refresh_interval=-1, realtime=false hides unrefreshed writes in _mget while realtime=true sees them, and mismatched per-doc version returns a per-item version_conflict_engine_exception."
+ },
+ {
+  "name": "delete_by_query_max_docs_and_response_fields",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "tag": {
+        "type": "keyword"
+       },
+       "rank": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "tag": "old",
+      "rank": 1
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "tag": "old",
+      "rank": 2
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "tag": "old",
+      "rank": 3
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "tag": "old",
+      "rank": 4
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "tag": "keep",
+      "rank": 5
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_delete_by_query?refresh=true&max_docs=2",
+    "body": {
+     "query": {
+      "term": {
+       "tag": "old"
+      }
+     },
+     "sort": [
+      {
+       "rank": "asc"
+      },
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_delete_by_query?refresh=true",
+    "body": {
+     "query": {
+      "term": {
+       "tag": "none"
+      }
+     }
+    }
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: max_docs caps total and deleted counts in _delete_by_query, response includes retries/version_conflicts/noops/failures fields, and zero matches returns batches=0."
+ },
+ {
+  "name": "update_by_query_scripts_max_docs_and_delete_op",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "n": {
+        "type": "integer"
+       },
+       "status": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "n": 1,
+      "status": "open"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "n": 2,
+      "status": "open"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "n": 3,
+      "status": "open"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "n": 4,
+      "status": "open"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update_by_query?refresh=true&max_docs=2",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "n": "asc"
+      },
+      {
+       "_id": "asc"
+      }
+     ],
+     "script": {
+      "source": "ctx._source.n += 10"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update_by_query?refresh=true",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "script": {
+      "source": "if (ctx._source.n > 10) { ctx._source.status = params.x } else { ctx.op = 'delete' }",
+      "params": {
+       "x": "bumped"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update_by_query?conflicts=proceed&refresh=true"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: _update_by_query respects sort with max_docs, runs simple scripts, counts ctx.op='delete' under deleted rather than updated, and accepts bodyless calls to reindex all docs."
+ },
+ {
+  "name": "delete_by_query_conflicts_proceed_and_template_query",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "tag": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "tag": "a"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "tag": "b"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_delete_by_query?conflicts=invalid&refresh=true",
+    "body": {
+     "query": {
+      "term": {
+       "tag": "a"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i2}/_delete_by_query?conflicts=proceed&refresh=true",
+    "body": {
+     "query": {
+      "match_all": {}
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_delete_by_query?conflicts=proceed&refresh=true",
+    "body": {
+     "query": {
+      "template": {
+       "term": {
+        "tag": "a"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count"
+   }
+  ],
+  "expect": "Differs between 2.18 and 2.19/3.10: the 'template' query was introduced in 2.19.0, so _delete_by_query with a template query (without a pipeline) fails as unknown query on 2.18.0 but hits template-query handling on 2.19.8 and 3.10.1."
+ },
+ {
+  "name": "reindex_op_type_create_abort_vs_conflicts_proceed",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "src": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "src": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "src": "from_i1"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "src": "from_i1"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "src": "from_i1"
+     },
+     {
+      "index": {
+       "_index": "${i2}",
+       "_id": "1"
+      }
+     },
+     {
+      "src": "original_i2"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/_reindex?refresh=true",
+    "body": {
+     "source": {
+      "index": "${i1}"
+     },
+     "dest": {
+      "index": "${i2}",
+      "op_type": "create"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_reindex?refresh=true",
+    "body": {
+     "conflicts": "proceed",
+     "source": {
+      "index": "${i1}"
+     },
+     "dest": {
+      "index": "${i2}",
+      "op_type": "create"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i2}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: _reindex with dest.op_type=create and default conflicts=abort returns HTTP 409 with failures on duplicate ids, whereas conflicts=proceed returns HTTP 200 with empty failures and keeps existing dest docs."
+ },
+ {
+  "name": "reindex_max_docs_query_sort_and_source_filter",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "cat": {
+        "type": "keyword"
+       },
+       "rank": {
+        "type": "integer"
+       },
+       "secret": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "cat": "a",
+      "rank": 30,
+      "secret": "x1"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "cat": "a",
+      "rank": 10,
+      "secret": "x2"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "cat": "a",
+      "rank": 20,
+      "secret": "x3"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "cat": "b",
+      "rank": 5,
+      "secret": "x4"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/_reindex?refresh=true",
+    "body": {
+     "max_docs": 2,
+     "source": {
+      "index": "${i1}",
+      "query": {
+       "term": {
+        "cat": "a"
+       }
+      },
+      "sort": [
+       {
+        "rank": "asc"
+       },
+       {
+        "_id": "asc"
+       }
+      ],
+      "_source": [
+       "cat",
+       "rank"
+      ]
+     },
+     "dest": {
+      "index": "${i2}"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i2}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: _reindex auto-creates dest, applies source.query and source.sort before max_docs, and strips excluded fields via source._source."
+ },
+ {
+  "name": "reindex_missing_source_external_version_and_terms_lookup",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index",
+   "i3": "index"
+  },
+  "steps": [
+   {
+    "method": "POST",
+    "path": "/_reindex?refresh=true",
+    "body": {
+     "source": {
+      "index": "${i1}"
+     },
+     "dest": {
+      "index": "${i2}"
+     }
+    }
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i2}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "tag": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "tag": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i3}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "allowed": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?version=5&version_type=external&refresh=true",
+    "body": {
+     "tag": "keep"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}/_doc/1?version=10&version_type=external&refresh=true",
+    "body": {
+     "tag": "newer"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i3}/_doc/1?refresh=true",
+    "body": {
+     "allowed": [
+      "keep"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_reindex?refresh=true",
+    "body": {
+     "conflicts": "proceed",
+     "source": {
+      "index": "${i1}"
+     },
+     "dest": {
+      "index": "${i2}",
+      "version_type": "external"
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_doc/1"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?version=12&version_type=external&refresh=true",
+    "body": {
+     "tag": "keep"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_reindex?refresh=true",
+    "body": {
+     "source": {
+      "index": "${i1}",
+      "query": {
+       "terms": {
+        "tag": {
+         "index": "${i3}",
+         "query": {
+          "match_all": {}
+         },
+         "path": "allowed"
+        }
+       }
+      }
+     },
+     "dest": {
+      "index": "${i2}",
+      "version_type": "external"
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_doc/1"
+   }
+  ],
+  "expect": "Differs between 2.18/2.19 and 3.10: missing source returns 404 without creating dest and dest.version_type=external behaves identically, while the 3.x query-based terms lookup in source.query fails (400) on 2.18/2.19 but succeeds on 3.10."
+ },
+ {
+  "name": "aliases_filter_search_count_and_direct_get",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "a1": "alias"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "tenant": {
+        "type": "keyword"
+       },
+       "v": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "tenant": "alpha",
+      "v": 1
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "tenant": "beta",
+      "v": 2
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "tenant": "alpha",
+      "v": 3
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "body": {
+     "actions": [
+      {
+       "add": {
+        "index": "${i1}",
+        "alias": "${a1}",
+        "filter": {
+         "term": {
+          "tenant": "alpha"
+         }
+        }
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${a1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${a1}/_count"
+   },
+   {
+    "method": "GET",
+    "path": "/${a1}/_doc/2"
+   },
+   {
+    "method": "POST",
+    "path": "/${a1}/_delete_by_query?refresh=true",
+    "body": {
+     "query": {
+      "match_all": {}
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count"
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: an alias filter restricts _search, _count and _delete_by_query, but direct GET /${a1}/_doc/{id} bypasses the alias filter and returns non-matching docs."
+ },
+ {
+  "name": "aliases_write_index_validation_and_atomic_handoff",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index",
+   "a1": "alias"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "k": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "k": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "body": {
+     "actions": [
+      {
+       "add": {
+        "index": "${i1}",
+        "alias": "${a1}"
+       }
+      },
+      {
+       "add": {
+        "index": "${i2}",
+        "alias": "${a1}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${a1}/_doc/1?refresh=true",
+    "body": {
+     "k": "no_writer"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "body": {
+     "actions": [
+      {
+       "add": {
+        "index": "${i1}",
+        "alias": "${a1}",
+        "is_write_index": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${a1}/_doc/1?refresh=true",
+    "body": {
+     "k": "to_i1"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "body": {
+     "actions": [
+      {
+       "add": {
+        "index": "${i2}",
+        "alias": "${a1}",
+        "is_write_index": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "body": {
+     "actions": [
+      {
+       "add": {
+        "index": "${i1}",
+        "alias": "${a1}",
+        "is_write_index": false
+       }
+      },
+      {
+       "add": {
+        "index": "${i2}",
+        "alias": "${a1}",
+        "is_write_index": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${a1}/_doc/2?refresh=true",
+    "body": {
+     "k": "to_i2"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count"
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_count"
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: writing to a multi-index alias without a write index returns 400, setting two write indices returns 400, and atomic swap redirects writes cleanly to the new index."
+ },
+ {
+  "name": "aliases_is_hidden_consistency_and_visibility",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index",
+   "a1": "alias"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "index.hidden": true
+     },
+     "mappings": {
+      "properties": {
+       "k": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "k": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "body": {
+     "actions": [
+      {
+       "add": {
+        "index": "${i1}",
+        "alias": "${a1}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "body": {
+     "actions": [
+      {
+       "add": {
+        "index": "${i1}",
+        "alias": "${a1}",
+        "is_hidden": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "body": {
+     "actions": [
+      {
+       "add": {
+        "index": "${i2}",
+        "alias": "${a1}",
+        "is_hidden": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_alias/${a1}"
+   },
+   {
+    "method": "GET",
+    "path": "/_cat/indices/${i1}?format=json&h=index,status&expand_wildcards=all"
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: an alias on a hidden index must have is_hidden=true (non-hidden alias is rejected with 400), and adding a non-hidden index to a hidden alias is also rejected."
+ },
+ {
+  "name": "aliases_atomic_swap_and_remove_index",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index",
+   "i3": "index",
+   "a1": "alias"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "k": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "k": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "k": "v1"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}/_doc/2?refresh=true",
+    "body": {
+     "k": "v2"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "body": {
+     "actions": [
+      {
+       "add": {
+        "index": "${i1}",
+        "alias": "${a1}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "body": {
+     "actions": [
+      {
+       "add": {
+        "index": "${i2}",
+        "alias": "${a1}"
+       }
+      },
+      {
+       "remove_index": {
+        "index": "${i3}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_alias/${a1}"
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "body": {
+     "actions": [
+      {
+       "add": {
+        "index": "${i2}",
+        "alias": "${a1}"
+       }
+      },
+      {
+       "remove_index": {
+        "index": "${i1}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}"
+   },
+   {
+    "method": "GET",
+    "path": "/_alias/${a1}"
+   },
+   {
+    "method": "POST",
+    "path": "/${a1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: remove_index inside /_aliases atomically deletes the old index while swapping the alias, and a failing action referencing missing ${i3} rolls back the entire batch."
+ },
+ {
+  "name": "index_template_priority_and_overlapping_patterns",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "a1": "alias",
+   "t1": "template",
+   "t2": "template"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t1}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "priority": 10,
+     "template": {
+      "mappings": {
+       "properties": {
+        "low_field": {
+         "type": "keyword"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t2}",
+    "body": {
+     "index_patterns": [
+      "${i1}-hi*"
+     ],
+     "priority": 10,
+     "template": {
+      "mappings": {
+       "properties": {
+        "hi_field": {
+         "type": "integer"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t2}",
+    "body": {
+     "index_patterns": [
+      "${i1}-hi*"
+     ],
+     "priority": 50,
+     "template": {
+      "mappings": {
+       "properties": {
+        "hi_field": {
+         "type": "integer"
+        }
+       }
+      },
+      "aliases": {
+       "${a1}": {}
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}-hi"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}-lo"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}-hi/_mapping"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}-lo/_mapping"
+   },
+   {
+    "method": "GET",
+    "path": "/_alias/${a1}"
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}-hi"
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}-lo"
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: overlapping composable templates with identical priority fail (400), and when priorities differ only the highest-priority template applies without merging lower-priority mappings."
+ },
+ {
+  "name": "index_template_composed_settings_and_overrides",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "a1": "alias",
+   "t1": "template"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t1}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "priority": 10
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_index_template/${t1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t1}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "priority": 20,
+     "template": {
+      "settings": {
+       "index.max_result_window": 5,
+       "index.mapping.total_fields.limit": 20
+      },
+      "mappings": {
+       "properties": {
+        "k": {
+         "type": "keyword"
+        }
+       }
+      },
+      "aliases": {
+       "${a1}": {}
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "index.max_result_window": 3
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings"
+   },
+   {
+    "method": "GET",
+    "path": "/_alias/${a1}"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "from": 2,
+     "size": 2,
+     "query": {
+      "match_all": {}
+     }
+    }
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: composable templates accept an omitted template block, explicit index settings override template settings, and max_result_window enforcement triggers 400 when from+size exceeds it."
+ },
+ {
+  "name": "index_template_3x_max_nested_depth_and_skip_list",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "t1": "template"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t1}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "priority": 30,
+     "template": {
+      "settings": {
+       "index.query.max_nested_depth": 5
+      },
+      "mappings": {
+       "properties": {
+        "ts": {
+         "type": "date",
+         "skip_list": true
+        },
+        "price": {
+         "type": "long",
+         "skip_list": true
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings"
+   }
+  ],
+  "expect": "Differs between 2.18/2.19 and 3.10: index.query.max_nested_depth (3.0) and skip_list on date/long fields (3.2) fail template validation (400) on 2.18 and 2.19, but succeed and propagate to created indices on 3.10."
+ },
+ {
+  "name": "close_open_refused_and_allowed_operations",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "k": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "k": "hello"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_close"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2",
+    "body": {
+     "k": "blocked"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1",
+    "body": {
+     "doc": {
+      "k": "blocked"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_refresh"
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_open"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: a closed index refuses _doc write/get, _update, _search, _count and _refresh with 400 index_closed_exception while still serving HEAD, _mapping and _settings, and restores access after _open."
+ },
+ {
+  "name": "close_idempotent_mapping_rejected_alias_delete_allowed",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "a1": "alias"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "k": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "k": "v1"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_close"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_close"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_mapping",
+    "body": {
+     "properties": {
+      "extra": {
+       "type": "integer"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_delete_by_query",
+    "body": {
+     "query": {
+      "match_all": {}
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "body": {
+     "actions": [
+      {
+       "add": {
+        "index": "${i1}",
+        "alias": "${a1}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_alias/${a1}"
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}"
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}"
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: closing an already closed index is idempotent (200), PUT _mapping and _delete_by_query fail on a closed index, while attaching an alias and DELETE index both succeed."
+ },
+ {
+  "name": "close_wildcard_search_and_expand_wildcards_all",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}-a",
+    "body": {
+     "mappings": {
+      "properties": {
+       "k": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}-b",
+    "body": {
+     "mappings": {
+      "properties": {
+       "k": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}-a/_doc/1?refresh=true",
+    "body": {
+     "k": "open_doc"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}-b/_doc/2?refresh=true",
+    "body": {
+     "k": "closed_doc"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}-b/_close"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}*/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}*/_search?expand_wildcards=all",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_cat/indices/${i1}*?format=json&h=index,status&s=index:asc"
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}-a"
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}-b"
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: wildcard _search skips closed indices by default (expand_wildcards=open), fails with index_closed_exception under expand_wildcards=all, and _cat/indices lists both open and closed indices."
+ },
+ {
+  "name": "cat_aliases_filter_write_index_and_3_10_limit",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index",
+   "a1": "alias"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "env": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "env": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "body": {
+     "actions": [
+      {
+       "add": {
+        "index": "${i1}",
+        "alias": "${a1}",
+        "filter": {
+         "term": {
+          "env": "prod"
+         }
+        },
+        "is_write_index": true
+       }
+      },
+      {
+       "add": {
+        "index": "${i2}",
+        "alias": "${a1}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_cat/aliases/${a1}?format=json&h=alias,index,filter,is_write_index&s=index:asc"
+   },
+   {
+    "method": "GET",
+    "path": "/_cat/aliases/${a1}?format=json&h=alias,index&s=index:asc&limit=1"
+   }
+  ],
+  "expect": "Differs between 2.18/2.19 and 3.10: _cat/aliases renders filter as '*' or '-' and unset is_write_index as '-' across all versions, while ?limit=1 fails (400 unrecognized parameter) on 2.18/2.19 and returns 1 row on 3.10."
+ },
+ {
+  "name": "cat_count_vs_count_api_missing_and_closed",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "k": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "k": "a"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "k": "b"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "k": "c"
+     }
+    ]
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_doc/2?refresh=true"
+   },
+   {
+    "method": "GET",
+    "path": "/_cat/count/${i1}?format=json&h=count"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count"
+   },
+   {
+    "method": "GET",
+    "path": "/_cat/count/${i2}?format=json&h=count"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_close"
+   },
+   {
+    "method": "GET",
+    "path": "/_cat/count/${i1}?format=json&h=count"
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: _cat/count returns string counts in a JSON array vs integer count in _count, excludes deleted docs, returns 404 on missing index and 400 index_closed_exception on closed index."
+ },
+ {
+  "name": "refresh_false_explicit_refresh_and_realtime_get",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "index.refresh_interval": "-1"
+     },
+     "mappings": {
+      "properties": {
+       "k": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=false",
+    "body": {
+     "k": "pending"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1?realtime=false"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_refresh"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1?realtime=false"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: with refresh_interval=-1, writes with refresh=false are visible to default realtime GET but invisible to realtime=false GET and _search until explicit _refresh."
+ },
+ {
+  "name": "refresh_wait_for_visibility_and_invalid_value",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "status": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=wait_for",
+    "body": {
+     "status": "created"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?refresh=wait_for",
+    "body": {
+     "doc": {
+      "status": "updated"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=bogus",
+    "body": {
+     "status": "bad"
+    }
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: refresh=wait_for blocks until writes and updates are searchable, while an unknown refresh value returns 400 illegal_argument_exception."
+ },
+ {
+  "name": "source_includes_excludes_and_disabled_source",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "keyword"
+       },
+       "meta": {
+        "properties": {
+         "a": {
+          "type": "integer"
+         },
+         "b": {
+          "type": "integer"
+         },
+         "secret": {
+          "type": "keyword"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "title": "hello",
+     "meta": {
+      "a": 1,
+      "b": 2,
+      "secret": "hid"
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1?_source_includes=meta.*&_source_excludes=meta.secret"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_source/1?_source_includes=title,meta.a&_source_excludes=meta.a"
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}/_source/1"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "_source": {
+      "includes": [
+       "title",
+       "meta.*"
+      ],
+      "excludes": [
+       "meta.b",
+       "meta.secret"
+      ]
+     },
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search?_source_includes=title&_source_excludes=meta.*",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "body": {
+     "mappings": {
+      "_source": {
+       "enabled": false
+      },
+      "properties": {
+       "title": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}/_doc/1?refresh=true",
+    "body": {
+     "title": "nosrc"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_source/1"
+   },
+   {
+    "method": "POST",
+    "path": "/${i2}/_update/1?refresh=true",
+    "body": {
+     "doc": {
+      "title": "fail"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i2}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "title": "nosrc"
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   }
+  ],
+  "expect": "Same across 2.18, 2.19 and 3.10: excludes override includes in _doc, _source and _search (both body and URL), while _source.enabled=false still searches/counts but causes _source GET to return 404 and _update to fail."
+ },
+ {
+  "name": "search_version_seq_no_primary_term_and_bm25_3x_diff",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "k": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?version=7&version_type=external&refresh=true",
+    "body": {
+     "k": "a"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "k": "b"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/2?refresh=true",
+    "body": {
+     "doc": {
+      "k": "b2"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "version": true,
+     "seq_no_primary_term": true,
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search?version=true&seq_no_primary_term=true",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i2}",
+       "_id": "1"
+      }
+     },
+     {
+      "title": "fox"
+     },
+     {
+      "index": {
+       "_index": "${i2}",
+       "_id": "2"
+      }
+     },
+     {
+      "title": "quick brown fox"
+     },
+     {
+      "index": {
+       "_index": "${i2}",
+       "_id": "3"
+      }
+     },
+     {
+      "title": "quick brown fox jumps over lazy dog"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i2}/_search",
+    "body": {
+     "version": true,
+     "seq_no_primary_term": true,
+     "query": {
+      "match": {
+       "title": "fox"
+      }
+     }
+    }
+   }
+  ],
+  "expect": "Differs between 2.18/2.19 and 3.10: version and seq_no_primary_term flags return identical metadata on ${i1}, whereas on clean ${i2} OpenSearch 3.10 uses Lucene 10 BM25Similarity (no k1+1 multiplier), producing ~2.2x lower _score and max_score than 2.18/2.19."
+ },
+ {
+  "name": "derived_source_enabled_writes_update_and_reindex",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "index.derived_source.enabled": true
+     },
+     "mappings": {
+      "properties": {
+       "tags": {
+        "type": "keyword",
+        "null_value": "untagged"
+       },
+       "flags": {
+        "type": "boolean"
+       },
+       "n": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "tags": [
+      "z",
+      "a",
+      "z",
+      null
+     ],
+     "flags": [
+      true,
+      "false"
+     ],
+     "n": 10
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?refresh=true",
+    "body": {
+     "doc": {
+      "n": 20
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_reindex?refresh=true",
+    "body": {
+     "source": {
+      "index": "${i1}"
+     },
+     "dest": {
+      "index": "${i2}"
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_doc/1"
+   }
+  ],
+  "expect": "Differs between 2.18/2.19 and 3.10: index.derived_source.enabled (introduced 3.2) is rejected as an unknown setting (400) on 2.18 and 2.19, while on 3.10 it reconstructs deduplicated/sorted keyword and boolean arrays and supports _update and _reindex."
+ },
+ {
+  "name": "legacy_params_master_timeout_include_type_name_and_typed_paths",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}?cluster_manager_timeout=10s",
+    "body": {
+     "mappings": {
+      "properties": {
+       "k": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings?master_timeout=10s",
+    "body": {
+     "index.max_result_window": 2000
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}?include_type_name=true",
+    "body": {
+     "mappings": {
+      "mytype": {
+       "properties": {
+        "k": {
+         "type": "keyword"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_mapping/mytype",
+    "body": {
+     "properties": {
+      "x": {
+       "type": "integer"
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/mytype/1?refresh=true",
+    "body": {
+     "k": "legacy"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings",
+    "body": {
+     "index.query.max_nested_depth": 12
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings"
+   }
+  ],
+  "expect": "Differs between 2.18/2.19 and 3.10: index.query.max_nested_depth fails (400) on 2.18/2.19 but succeeds on 3.10; master_timeout remains accepted alongside cluster_manager_timeout (deprecated in 3.x), while include_type_name and legacy typed paths are rejected."
+ },
+ {
+  "name": "mapping_special_types_total_fields_limit_and_skip_list",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "index.mapping.total_fields.limit": 10
+     },
+     "mappings": {
+      "properties": {
+       "big": {
+        "type": "unsigned_long"
+       },
+       "blob": {
+        "type": "flat_object"
+       },
+       "mot": {
+        "type": "match_only_text"
+       },
+       "pat": {
+        "type": "wildcard"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "big": 18446744073709551615,
+     "blob": {
+      "f1": "a",
+      "f2": "b",
+      "f3": "c",
+      "f4": "d",
+      "f5": "e",
+      "f6": "f",
+      "f7": "g",
+      "f8": "h"
+     },
+     "mot": "quick brown fox",
+     "pat": "err-42-timeout"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "big": -1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_mapping",
+    "body": {
+     "properties": {
+      "metric": {
+       "type": "long",
+       "skip_list": true
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "body": {
+     "settings": {
+      "index.mapping.total_fields.limit": 5
+     },
+     "mappings": {
+      "properties": {
+       "a": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}/_doc/1?refresh=true",
+    "body": {
+     "f1": 1,
+     "f2": 2,
+     "f3": 3,
+     "f4": 4,
+     "f5": 5,
+     "f6": 6
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "mot": "fox"
+      }
+     }
+    }
+   }
+  ],
+  "expect": "Differs between 2.18/2.19 and 3.10: PUT _mapping with skip_list=true fails (400) on 2.18/2.19 and succeeds on 3.10, while unsigned_long (2^64-1 vs -1), flat_object bypassing total_fields.limit, match_only_text and wildcard work across all three."
+ }
+]

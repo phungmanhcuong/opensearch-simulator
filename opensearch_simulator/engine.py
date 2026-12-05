@@ -962,7 +962,7 @@ class Engine(More):
                          "unassigned_shards": n, "delayed_unassigned_shards": 0, "number_of_pending_tasks": 0,
                          "number_of_in_flight_fetch": 0, "task_max_waiting_in_queue_millis": 0,
                          "active_shards_percent_as_number": 50.0 if n else 100.0}
-        if head == "_cat" and parts[1:2] == ["aliases"] and "limit" in params:
+        if head == "_cat" and parts[1:2] == ["aliases"] and "limit" in params and self.major < (3, 0):
             raise bad(f"request [/{'/'.join(parts)}] contains unrecognized parameter: [limit]")
         if head == "_cat" and len(parts) > 1 and parts[1] in ("indices", "count", "aliases"):
             return 200, self._cat(parts[1], parts[2] if len(parts) > 2 else "*", params)
@@ -1029,6 +1029,8 @@ class Engine(More):
             rows.sort(key=lambda r: r.get(key, ""), reverse=params["s"].endswith(":desc"))
         if params.get("h"):
             rows = [{k: r[k] for k in params["h"].split(",") if k in r} for r in rows]
+        if what == "aliases" and params.get("limit") is not None:
+            rows = rows[:int(params["limit"])]                # 3.x: _cat/aliases pages its rows
         return rows
 
     def _count(self, expression: str, body: dict, params: dict) -> tuple:
@@ -1187,6 +1189,8 @@ class Engine(More):
         legacy = [k for k in ("include_type_name", "update_all_types") if k in params]
         if len(parts) == 2 and parts[1] in ("_mapping", "_settings") and legacy:
             raise bad(f"request [/{'/'.join(parts)}] contains unrecognized parameter: [{legacy[0]}]")
+        if parts and parts[-1] == "_bulk" and "batch_size" in params and self.major >= (3, 0):
+            raise bad(f"request [/{'/'.join(parts)}] contains unrecognized parameter: [batch_size]")
         if parts == ["_bulk"] and method not in ("POST", "PUT"):
             raise self._method(method, parts, "POST, PUT")
         if len(parts) == 2 and not parts[0].startswith("_") and parts[1] in INDEX_APIS and \
@@ -1711,6 +1715,9 @@ class Engine(More):
 
     def _get(self, ix: Index, doc_id: str, params: dict) -> tuple:
         self._usable(ix)
+        both = set(params.get("_source_includes", "").split(",")) & set(params.get("_source_excludes", "").split(",")) - {""}
+        if both and self.major >= (3, 0):
+            raise bad(f"The same entry [{sorted(both)[0]}] cannot be both included and excluded in _source.")
         doc = ix.docs.get(doc_id)
         if doc is None:
             return 404, {"_index": ix.name, "_id": doc_id, "found": False}
@@ -2490,7 +2497,8 @@ class Engine(More):
                 at = [k for k, _ in items].index("_score")
                 hit = dict(items[:at] + [("_seq_no", doc["seq"]), ("_primary_term", 1)] + items[at:])
             bare = body.get("stored_fields") == "_none_"
-            source = None if bare else self._source(doc["source"], self._source_spec(body.get("_source"), params))
+            source = None if bare or (getattr(ix, "source_spec", None) or {}).get("enabled") is False else \
+                self._source(doc["source"], self._source_spec(body.get("_source"), params))
             if bare:
                 hit.pop("_id", None)
             if source is not None:
