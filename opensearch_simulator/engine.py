@@ -1155,8 +1155,9 @@ class Engine(More):
             uri = "/" + "/".join(parts) + ("/" if trailing else "")
             f.body = lambda index=None: {"error": f"no handler found for uri [{uri}] and method [{method}]"}
             raise f
-        if len(parts) == 2 and parts[1] == "_mapping" and "include_type_name" in params:
-            raise bad(f"request [/{'/'.join(parts)}] contains unrecognized parameter: [include_type_name]")
+        legacy = [k for k in ("include_type_name", "update_all_types") if k in params]
+        if len(parts) == 2 and parts[1] in ("_mapping", "_settings") and legacy:
+            raise bad(f"request [/{'/'.join(parts)}] contains unrecognized parameter: [{legacy[0]}]")
         if parts == ["_bulk"] and method not in ("POST", "PUT"):
             raise self._method(method, parts, "POST, PUT")
         if len(parts) == 2 and not parts[0].startswith("_") and parts[1] in INDEX_APIS and \
@@ -1313,6 +1314,12 @@ class Engine(More):
         if api == "_update" and len(parts) == 3 and method == "POST":
             upsert = isinstance(body, dict) and ("upsert" in body or body.get("doc_as_upsert"))
             return self._update(self._auto(name) if upsert else self._need(name), parts[2], body or {}, params)
+        if api == "_mapping" and len(parts) == 2 and method in ("PUT", "POST") and name in self.aliases \
+                and name not in self.indexes:
+            self._check_types((body or {}).get("properties") or {}, self.major)
+            for member in sorted(self.aliases[name]):
+                self._merge_mapping(self.indexes[member], copy.deepcopy((body or {}).get("properties") or {}))
+            return 200, {"acknowledged": True}
         if api == "_mapping" and len(parts) == 2:
             ix = self._need(name)
             if method == "GET":
@@ -1331,7 +1338,7 @@ class Engine(More):
         if api == "_search" and parts[2:3] == ["point_in_time"] and method == "POST":
             return 200, self._pit_open(name, params)
         if api == "_search" and method in ("GET", "POST"):
-            if (body or {}).get("pit") is not None and not (body["pit"] or {}).get("id"):
+            if (body or {}).get("pit") is not None and "id" not in (body["pit"] or {}):
                 raise bad("point int time id is not provided")
             if (body or {}).get("pit") is not None:
                 raise Failure(400, "action_request_validation_exception", "Validation Failed: 1: [indices] cannot be used "
@@ -1909,15 +1916,21 @@ class Engine(More):
             fields = {k: v for k, v in spec.items() if k != "boost"}
             (field, values), = fields.items()
             if isinstance(values, dict):                  # terms lookup: the values of a field of another document
+                allowed = ("index", "id", "path", "routing", "store") + (("query",) if self.major >= (3, 2) else ())
                 for key in values:
-                    if key not in ("index", "id", "path", "routing", "store"):
+                    if key not in allowed:
                         raise Failure(400, "x_content_parse_exception", f"[1:1] [terms_lookup] unknown field [{key}]")
+                if "query" in values and "id" in values:
+                    raise Failure(400, "x_content_parse_exception", "[1:1] [terms_lookup] failed to parse field [query]")
                 other = self.indexes.get(str(values.get("index")))
-                doc = None
-                if other is not None:
-                    doc = next((d for k, d in other.docs.items() if d.get("_id", k) == str(values.get("id"))), None)
+                docs = []
+                if other is not None and "query" in values:
+                    hits = self._query(other, values["query"])
+                    docs = [d for k, d in other.docs.items() if k in hits]
+                elif other is not None:
+                    docs = [d for k, d in other.docs.items() if d.get("_id", k) == str(values.get("id"))]
                 found = []
-                if doc is not None:
+                for doc in docs:
                     at = [doc["source"]]
                     for part in str(values.get("path", "")).split("."):
                         nxt = []
@@ -2284,8 +2297,8 @@ class Engine(More):
         reached = False
         if body.get("terminate_after"):
             reached = len(matched) > int(body["terminate_after"])
-            if not (int(params.get("size", body.get("size", 10))) == 0 and body.get("aggs", body.get("aggregations"))):
-                matched = matched[:int(body["terminate_after"])]  # size 0 with aggregations: every document still counts
+            every = len(matched)
+            matched = matched[:int(body["terminate_after"])]
         if body.get("post_filter") is not None:
             keep = self._query(ix, body["post_filter"])
             listed = [(i, s) for i, s in matched if i in keep]
@@ -2450,8 +2463,11 @@ class Engine(More):
         inner["hits"] = hits
         out = {"took": 1, "timed_out": False, "_shards": dict(SHARDS), "hits": inner}
         if body.get("terminate_after"):
+            if size == 0 and aggs and "total" in inner and inner["total"]["relation"] == "eq":
+                inner["total"]["value"] = every               # size 0 with aggregations: hits.total counts them all
             out = {"took": 1, "timed_out": False, "terminated_early": reached, "_shards": dict(SHARDS), "hits": inner}
         elif self.major >= (3, 0) and aggs and size == 0 and body.get("query") != {"match_none": {}} and \
+                not ('"terms"' in json.dumps(body.get("query")) and '"path"' in json.dumps(body.get("query"))) and \
                 body.get("post_filter") is None and \
                 not (self._has_nested(ix.properties) and body.get("query") in (None, {"match_all": {}})):
             # 3.x: aggregations alone stop the hit collection, unless match_all is wrapped to skip nested documents

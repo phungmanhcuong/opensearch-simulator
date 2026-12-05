@@ -279,8 +279,8 @@ class More:
 
     def _pit_version(self, token):
         """3.x reads the version at the start of a point-in-time id first: a made-up id names a version it refuses."""
-        if self.major < (3, 0) or not isinstance(token, str):
-            return None
+        if self.major < (3, 0) or not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]*={0,2}", token):
+            return None                               # not base64 at all: an invalid id, as before
         import base64
         try:
             raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
