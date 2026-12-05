@@ -1,5 +1,7 @@
 import json
 import sys
+
+sys.setrecursionlimit(20000)          # a recorded scenario holds JSON nested 1000+ deep
 from pathlib import Path
 
 import pytest

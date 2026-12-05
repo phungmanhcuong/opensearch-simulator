@@ -1,0 +1,3581 @@
+[
+ {
+  "name": "legacy_master_timeout_vs_cluster_manager_timeout",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}?master_timeout=10s",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_mapping?master_timeout=10s",
+    "status": 200,
+    "response": {
+     "acknowledged": true
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings?cluster_manager_timeout=10s",
+    "status": 200,
+    "response": {
+     "acknowledged": true
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings?master_timeout=10s",
+    "status": 200,
+    "response": {
+     "acknowledged": true
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}?master_timeout=10s",
+    "status": 200,
+    "response": {
+     "acknowledged": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "legacy_include_type_name_param",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}?include_type_name=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "The mapping definition cannot be nested under a type"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "The mapping definition cannot be nested under a type"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_mapping?include_type_name=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "request [/${i1}/_mapping] contains unrecognized parameter: [include_type_name]"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "request [/${i1}/_mapping] contains unrecognized parameter: [include_type_name]"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping?include_type_name=false",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "request [/${i1}/_mapping] contains unrecognized parameter: [include_type_name]"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "request [/${i1}/_mapping] contains unrecognized parameter: [include_type_name]"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings?include_type_name=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "request [/${i1}/_settings] contains unrecognized parameter: [include_type_name]"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "request [/${i1}/_settings] contains unrecognized parameter: [include_type_name]"
+     },
+     "status": 400
+    }
+   }
+  ]
+ },
+ {
+  "name": "legacy_typed_doc_paths",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/mytype/1?refresh=true",
+    "status": 400,
+    "response": {
+     "error": "no handler found for uri [/${i1}/mytype/1] and method [PUT]"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/mytype/1",
+    "status": 400,
+    "response": {
+     "error": "no handler found for uri [/${i1}/mytype/1] and method [GET]"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/mytype/1/_update",
+    "status": 400,
+    "response": {
+     "error": "no handler found for uri [/${i1}/mytype/1/_update] and method [POST]"
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/mytype/1",
+    "status": 400,
+    "response": {
+     "error": "no handler found for uri [/${i1}/mytype/1] and method [DELETE]"
+    }
+   }
+  ]
+ },
+ {
+  "name": "legacy_typed_mapping_and_update_all_types",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_mapping/mytype",
+    "status": 400,
+    "response": {
+     "error": "no handler found for uri [/${i1}/_mapping/mytype] and method [PUT]"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping/mytype",
+    "status": 400,
+    "response": {
+     "error": "no handler found for uri [/${i1}/_mapping/mytype] and method [GET]"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping/_doc",
+    "status": 400,
+    "response": {
+     "error": "no handler found for uri [/${i1}/_mapping/_doc] and method [GET]"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_mapping?update_all_types=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "request [/${i1}/_mapping] contains unrecognized parameter: [update_all_types]"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "request [/${i1}/_mapping] contains unrecognized parameter: [update_all_types]"
+     },
+     "status": 400
+    }
+   }
+  ]
+ },
+ {
+  "name": "skip_list_mapping_param_numeric_and_date",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "mappings": {
+       "properties": {
+        "cnt": {
+         "type": "long",
+         "skip_list": true
+        },
+        "ts": {
+         "type": "date",
+         "skip_list": true
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 1,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "1",
+        "_score": null,
+        "_source": {
+         "ts": "2024-06-01T00:00:00Z",
+         "cnt": 42
+        },
+        "sort": [
+         42,
+         "1"
+        ]
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "skip_list_auto_enabled_at_timestamp_and_invalid_type",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "mappings": {
+       "properties": {
+        "@timestamp": {
+         "type": "date"
+        },
+        "created": {
+         "type": "date"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "unknown parameter [skip_list] on mapper [body] of type [text]"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "Failed to parse mapping [_doc]: unknown parameter [skip_list] on mapper [body] of type [text]",
+      "caused_by": {
+       "type": "mapper_parsing_exception",
+       "reason": "unknown parameter [skip_list] on mapper [body] of type [text]"
+      }
+     },
+     "status": 400
+    }
+   }
+  ]
+ },
+ {
+  "name": "wildcard_and_unsigned_long_field_types",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "mappings": {
+       "properties": {
+        "big_id": {
+         "type": "unsigned_long"
+        },
+        "pattern": {
+         "type": "wildcard",
+         "doc_values": true
+        },
+        "tag": {
+         "type": "keyword"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": false,
+     "items": [
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 201
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3?refresh=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [big_id] of type [unsigned_long] in document with id '3'. Preview of field's value: '-1'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [big_id] of type [unsigned_long] in document with id '3'. Preview of field's value: '-1'",
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "Value [-1] is out of range for an unsigned long"
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 1,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "1",
+        "_score": null,
+        "_source": {
+         "pattern": "alpha-123-beta",
+         "big_id": 18446744073709551615,
+         "tag": "max"
+        },
+        "sort": [
+         "max",
+         "1"
+        ]
+       }
+      ]
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 1,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "1",
+        "_score": null,
+        "_source": {
+         "pattern": "alpha-123-beta",
+         "big_id": 18446744073709551615,
+         "tag": "max"
+        },
+        "sort": [
+         18446744073709551615,
+         "1"
+        ]
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "setting_query_max_nested_depth_creation_and_enforcement",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "query_shard_exception",
+        "reason": "failed to create query: The depth of Nested Query is [2] has exceeded the allowed maximum of [1]. This maximum can be set by changing the [index.query.max_nested_depth] index level setting.",
+        "index": "${i1}",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "search_phase_execution_exception",
+      "reason": "all shards failed",
+      "phase": "query",
+      "grouped": true,
+      "failed_shards": [
+       {
+        "shard": 0,
+        "index": "${i1}",
+        "node": "<node>",
+        "reason": {
+         "type": "query_shard_exception",
+         "reason": "failed to create query: The depth of Nested Query is [2] has exceeded the allowed maximum of [1]. This maximum can be set by changing the [index.query.max_nested_depth] index level setting.",
+         "index": "${i1}",
+         "index_uuid": "<index_uuid>",
+         "caused_by": {
+          "type": "illegal_argument_exception",
+          "reason": "The depth of Nested Query is [2] has exceeded the allowed maximum of [1]. This maximum can be set by changing the [index.query.max_nested_depth] index level setting."
+         }
+        }
+       }
+      ],
+      "caused_by": {
+       "type": "query_shard_exception",
+       "reason": "failed to create query: The depth of Nested Query is [2] has exceeded the allowed maximum of [1]. This maximum can be set by changing the [index.query.max_nested_depth] index level setting.",
+       "index": "${i1}",
+       "index_uuid": "<index_uuid>",
+       "caused_by": {
+        "type": "illegal_argument_exception",
+        "reason": "The depth of Nested Query is [2] has exceeded the allowed maximum of [1]. This maximum can be set by changing the [index.query.max_nested_depth] index level setting."
+       }
+      }
+     },
+     "status": 400
+    }
+   }
+  ]
+ },
+ {
+  "name": "setting_query_max_nested_depth_dynamic_update_and_min_validation",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "Failed to parse value [0] for setting [index.query.max_nested_depth] must be >= 1"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "Failed to parse value [0] for setting [index.query.max_nested_depth] must be >= 1"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings",
+    "status": 200,
+    "response": {
+     "acknowledged": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "settings": {
+       "index": {
+        "replication": {
+         "type": "DOCUMENT"
+        },
+        "number_of_shards": "1",
+        "provided_name": "<provided_name>",
+        "query": {
+         "max_nested_depth": "5"
+        },
+        "creation_date": "<creation_date>",
+        "number_of_replicas": "1",
+        "uuid": "<uuid>",
+        "version": {
+         "created": "137317927"
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "setting_derived_source_enabled_and_source_reconstruction",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "settings": {
+       "index": {
+        "derived_source": {
+         "enabled": "true"
+        },
+        "replication": {
+         "type": "DOCUMENT"
+        },
+        "number_of_shards": "1",
+        "provided_name": "<provided_name>",
+        "creation_date": "<creation_date>",
+        "number_of_replicas": "1",
+        "uuid": "<uuid>",
+        "version": {
+         "created": "137317927"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "_seq_no": 0,
+     "_primary_term": 1,
+     "found": true,
+     "_source": {
+      "count": 7,
+      "title": "hello world",
+      "tag": "v1"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 1,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "1",
+        "_score": null,
+        "_source": {
+         "count": 7,
+         "title": "hello world",
+         "tag": "v1"
+        },
+        "sort": [
+         "1"
+        ]
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "settings_total_fields_limit_and_max_result_window_validation",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "Limit of total fields [3] has been exceeded"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "Limit of total fields [3] has been exceeded"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "Result window is too large, from + size must be less than or equal to: [2] but was [3]. See the scroll api for a more efficient way to request large data sets. This limit can be set by changing the [index.max_result_window] index level setting."
+       }
+      ],
+      "type": "search_phase_execution_exception",
+      "reason": "all shards failed",
+      "phase": "query",
+      "grouped": true,
+      "failed_shards": [
+       {
+        "shard": 0,
+        "index": "${i1}",
+        "node": "<node>",
+        "reason": {
+         "type": "illegal_argument_exception",
+         "reason": "Result window is too large, from + size must be less than or equal to: [2] but was [3]. See the scroll api for a more efficient way to request large data sets. This limit can be set by changing the [index.max_result_window] index level setting."
+        }
+       }
+      ],
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "Result window is too large, from + size must be less than or equal to: [2] but was [3]. See the scroll api for a more efficient way to request large data sets. This limit can be set by changing the [index.max_result_window] index level setting.",
+       "caused_by": {
+        "type": "illegal_argument_exception",
+        "reason": "Result window is too large, from + size must be less than or equal to: [2] but was [3]. See the scroll api for a more efficient way to request large data sets. This limit can be set by changing the [index.max_result_window] index level setting."
+       }
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "Can't update non dynamic settings [[index.derived_source.enabled]] for open indices [[${i1}/<uuid>]]"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "Can't update non dynamic settings [[index.derived_source.enabled]] for open indices [[${i1}/<uuid>]]"
+     },
+     "status": 400
+    }
+   }
+  ]
+ },
+ {
+  "name": "index_settings_default_output_and_version_created",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "settings": {
+       "index": {
+        "replication": {
+         "type": "DOCUMENT"
+        },
+        "number_of_shards": "1",
+        "provided_name": "<provided_name>",
+        "creation_date": "<creation_date>",
+        "number_of_replicas": "1",
+        "uuid": "<uuid>",
+        "version": {
+         "created": "137317927"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings?flat_settings=true",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "settings": {
+       "index.creation_date": "<index.creation_date>",
+       "index.number_of_replicas": "1",
+       "index.number_of_shards": "1",
+       "index.provided_name": "${i1}",
+       "index.replication.type": "DOCUMENT",
+       "index.uuid": "<index.uuid>",
+       "index.version.created": "137317927"
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "aliases": {},
+      "mappings": {},
+      "settings": {
+       "index": {
+        "replication": {
+         "type": "DOCUMENT"
+        },
+        "number_of_shards": "1",
+        "provided_name": "<provided_name>",
+        "creation_date": "<creation_date>",
+        "number_of_replicas": "1",
+        "uuid": "<uuid>",
+        "version": {
+         "created": "137317927"
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "index_settings_include_defaults_version_diff",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings/index.query.max_nested_depth?include_defaults=true",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "settings": {},
+      "defaults": {
+       "index": {
+        "query": {
+         "max_nested_depth": "20"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings/index.derived_source.enabled?include_defaults=true",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "settings": {},
+      "defaults": {
+       "index": {
+        "derived_source": {
+         "enabled": "false"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings/index.version.*?flat_settings=true",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "settings": {
+       "index.version.created": "137317927"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "index_settings_read_only_version_created_rejection",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "validation_exception",
+        "reason": "Validation Failed: 1: private index setting [index.version.created] can not be set explicitly;"
+       }
+      ],
+      "type": "validation_exception",
+      "reason": "Validation Failed: 1: private index setting [index.version.created] can not be set explicitly;"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "settings_exception",
+        "reason": "can not update private setting [index.version.created]; this setting is managed by OpenSearch"
+       }
+      ],
+      "type": "settings_exception",
+      "reason": "can not update private setting [index.version.created]; this setting is managed by OpenSearch"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings/index.number_of_shards,index.version.created",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "settings": {
+       "index": {
+        "number_of_shards": "1",
+        "version": {
+         "created": "137317927"
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "index_template_settings_and_cat_indices_output",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "settings": {
+       "index": {
+        "replication": {
+         "type": "DOCUMENT"
+        },
+        "number_of_shards": "1",
+        "provided_name": "<provided_name>",
+        "max_result_window": "5000",
+        "creation_date": "<creation_date>",
+        "number_of_replicas": "0",
+        "uuid": "<uuid>",
+        "version": {
+         "created": "137317927"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_cat/indices/${i1}?format=json&h=index,pri,rep,docs.count",
+    "status": 200,
+    "response": [
+     {
+      "index": "${i1}",
+      "pri": "1",
+      "rep": "0",
+      "docs.count": "0"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "doc_parse_error_byte_short_int_long_overflow",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [b] of type [byte] in document with id '1'. Preview of field's value: '128'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [b] of type [byte] in document with id '1'. Preview of field's value: '128'",
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "Value [128] is out of range for a byte"
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [s] of type [short] in document with id '2'. Preview of field's value: '32768'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [s] of type [short] in document with id '2'. Preview of field's value: '32768'",
+      "caused_by": {
+       "type": "input_coercion_exception",
+       "reason": "Numeric value (32768) out of range of `short` (-32768 - 32767)\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #11]",
+       "caused_by": {
+        "type": "input_coercion_exception",
+        "reason": "Numeric value (32768) out of range of `short` (-32768 - 32767)\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #11]"
+       }
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [i] of type [integer] in document with id '3'. Preview of field's value: '2147483648'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [i] of type [integer] in document with id '3'. Preview of field's value: '2147483648'",
+      "caused_by": {
+       "type": "input_coercion_exception",
+       "reason": "Numeric value (2147483648) out of range of `int` (-2147483648 - 2147483647)\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #16]",
+       "caused_by": {
+        "type": "input_coercion_exception",
+        "reason": "Numeric value (2147483648) out of range of `int` (-2147483648 - 2147483647)\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #16]"
+       }
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/4",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [l] of type [long] in document with id '4'. Preview of field's value: '9223372036854775808'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [l] of type [long] in document with id '4'. Preview of field's value: '9223372036854775808'",
+      "caused_by": {
+       "type": "input_coercion_exception",
+       "reason": "Numeric value (9223372036854775808) out of range of `long` (-9223372036854775808 - 9223372036854775807)\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #25]",
+       "caused_by": {
+        "type": "input_coercion_exception",
+        "reason": "Numeric value (9223372036854775808) out of range of `long` (-9223372036854775808 - 9223372036854775807)\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #25]"
+       }
+      }
+     },
+     "status": 400
+    }
+   }
+  ]
+ },
+ {
+  "name": "doc_parse_error_string_coercion_and_coerce_false",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [n] of type [integer] in document with id '1'. Preview of field's value: 'not_a_number'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [n] of type [integer] in document with id '1'. Preview of field's value: 'not_a_number'",
+      "caused_by": {
+       "type": "number_format_exception",
+       "reason": "For input string: \"not_a_number\""
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [strict_n] of type [integer] in document with id '2'. Preview of field's value: '42'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [strict_n] of type [integer] in document with id '2'. Preview of field's value: '42'",
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "Integer value passed as String"
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [strict_n] of type [integer] in document with id '3'. Preview of field's value: '3.14'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [strict_n] of type [integer] in document with id '3'. Preview of field's value: '3.14'",
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "3.14 cannot be converted to Integer without data loss"
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/4",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [flag] of type [boolean] in document with id '4'. Preview of field's value: 'maybe'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [flag] of type [boolean] in document with id '4'. Preview of field's value: 'maybe'",
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "Failed to parse value [maybe] as only [true] or [false] are allowed."
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/5",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [f] of type [float] in document with id '5'. Preview of field's value: 'Infinity'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [f] of type [float] in document with id '5'. Preview of field's value: 'Infinity'",
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "[float] supports only finite values, but got [Infinity]"
+      }
+     },
+     "status": 400
+    }
+   }
+  ]
+ },
+ {
+  "name": "doc_parse_error_object_vs_scalar_and_strict_dynamic",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [title] of type [text] in document with id '1'. Preview of field's value: '{nested=bad}'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [title] of type [text] in document with id '1'. Preview of field's value: '{nested=bad}'",
+      "caused_by": {
+       "type": "illegal_state_exception",
+       "reason": "Can't get text on a START_OBJECT at 1:11"
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "object mapping for [meta] tried to parse field [meta] as object, but found a concrete value"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "object mapping for [meta] tried to parse field [meta] as object, but found a concrete value"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [ts] of type [date] in document with id '3'. Preview of field's value: '2024-13-45'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [ts] of type [date] in document with id '3'. Preview of field's value: '2024-13-45'",
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "failed to parse date field [2024-13-45] with format [strict_date_optional_time||epoch_millis]",
+       "caused_by": {
+        "type": "date_time_parse_exception",
+        "reason": "Failed to parse with all enclosed parsers"
+       }
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/4",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "strict_dynamic_mapping_exception",
+        "reason": "mapping set to strict, dynamic introduction of [extra] within [_doc] is not allowed"
+       }
+      ],
+      "type": "strict_dynamic_mapping_exception",
+      "reason": "mapping set to strict, dynamic introduction of [extra] within [_doc] is not allowed"
+     },
+     "status": 400
+    }
+   }
+  ]
+ },
+ {
+  "name": "doc_parse_error_bulk_partial_failure_and_ignore_above",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": true,
+     "items": [
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "status": 400,
+        "error": {
+         "type": "mapper_parsing_exception",
+         "reason": "failed to parse field [code] of type [integer] in document with id '2'. Preview of field's value: 'bad'",
+         "caused_by": {
+          "type": "number_format_exception",
+          "reason": "For input string: \"bad\""
+         }
+        }
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "3",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 201
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 0,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 1,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "1",
+        "_score": null,
+        "_source": {
+         "code": 10,
+         "kw": "short"
+        },
+        "sort": [
+         "1"
+        ]
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "deep_json_array_exceeds_1000_nesting_depth",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse",
+      "caused_by": {
+       "type": "stream_constraints_exception",
+       "reason": "Document nesting depth (1001) exceeds the maximum allowed (1000, from `StreamReadConstraints.getMaxNestingDepth()`)",
+       "caused_by": {
+        "type": "stream_constraints_exception",
+        "reason": "Document nesting depth (1001) exceeds the maximum allowed (1000, from `StreamReadConstraints.getMaxNestingDepth()`)"
+       }
+      }
+     },
+     "status": 400
+    }
+   }
+  ]
+ },
+ {
+  "name": "deep_json_object_exceeds_mapping_depth_limit_20",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "parse_exception",
+        "reason": "The depth of the field has exceeded the allowed limit of [20]. This limit can be set by changing the [index.mapping.depth.limit] index level setting."
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse",
+      "caused_by": {
+       "type": "parse_exception",
+       "reason": "The depth of the field has exceeded the allowed limit of [20]. This limit can be set by changing the [index.mapping.depth.limit] index level setting."
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings",
+    "status": 200,
+    "response": {
+     "acknowledged": true
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "_seq_no": 0,
+     "_primary_term": 1,
+     "found": true,
+     "_source": {
+      "a1": {
+       "a2": {
+        "a3": {
+         "a4": {
+          "a5": {
+           "a6": {
+            "a7": {
+             "a8": {
+              "a9": {
+               "a10": {
+                "a11": {
+                 "a12": {
+                  "a13": {
+                   "a14": {
+                    "a15": {
+                     "a16": {
+                      "a17": {
+                       "a18": {
+                        "a19": {
+                         "a20": {
+                          "a21": "leaf"
+                         }
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "http_405_index_doc_create_and_source_endpoints",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/${i1}] and method [POST], allowed: [PUT, HEAD, GET, DELETE]",
+     "status": 405
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_doc",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/${i1}/_doc] and method [DELETE], allowed: [POST]",
+     "status": 405
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_create/1",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/${i1}/_create/1] and method [GET], allowed: [PUT, POST]",
+     "status": 405
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_create/1",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/${i1}/_create/1] and method [DELETE], allowed: [PUT, POST]",
+     "status": 405
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_source/1",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/${i1}/_source/1] and method [PUT], allowed: [HEAD, GET]",
+     "status": 405
+    }
+   }
+  ]
+ },
+ {
+  "name": "http_405_search_count_bulk_and_msearch_endpoints",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_search",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/${i1}/_search] and method [PUT], allowed: [POST, GET]",
+     "status": 405
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_search",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/${i1}/_search] and method [DELETE], allowed: [POST, GET]",
+     "status": 405
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_count",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/${i1}/_count] and method [PUT], allowed: [POST, GET]",
+     "status": 405
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_bulk",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/_bulk] and method [GET], allowed: [PUT, POST]",
+     "status": 405
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_msearch",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/${i1}/_msearch] and method [DELETE], allowed: [POST, GET]",
+     "status": 405
+    }
+   }
+  ]
+ },
+ {
+  "name": "http_405_mapping_settings_refresh_close_open_endpoints",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_mapping",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/${i1}/_mapping] and method [DELETE], allowed: [PUT, POST, GET]",
+     "status": 405
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_settings",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/${i1}/_settings] and method [POST], allowed: [PUT, GET]",
+     "status": 405
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_settings",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/${i1}/_settings] and method [DELETE], allowed: [PUT, GET]",
+     "status": 405
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_refresh",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/${i1}/_refresh] and method [PUT], allowed: [POST, GET]",
+     "status": 405
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_close",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/${i1}/_close] and method [GET], allowed: [POST]",
+     "status": 405
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_open",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/${i1}/_open] and method [GET], allowed: [POST]",
+     "status": 405
+    }
+   }
+  ]
+ },
+ {
+  "name": "index_false_text_field_search_error",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "query_shard_exception",
+        "reason": "failed to create query: Cannot search on field [body] since it is not indexed.",
+        "index": "${i1}",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "search_phase_execution_exception",
+      "reason": "all shards failed",
+      "phase": "query",
+      "grouped": true,
+      "failed_shards": [
+       {
+        "shard": 0,
+        "index": "${i1}",
+        "node": "<node>",
+        "reason": {
+         "type": "query_shard_exception",
+         "reason": "failed to create query: Cannot search on field [body] since it is not indexed.",
+         "index": "${i1}",
+         "index_uuid": "<index_uuid>",
+         "caused_by": {
+          "type": "illegal_argument_exception",
+          "reason": "Cannot search on field [body] since it is not indexed."
+         }
+        }
+       }
+      ],
+      "caused_by": {
+       "type": "query_shard_exception",
+       "reason": "failed to create query: Cannot search on field [body] since it is not indexed.",
+       "index": "${i1}",
+       "index_uuid": "<index_uuid>",
+       "caused_by": {
+        "type": "illegal_argument_exception",
+        "reason": "Cannot search on field [body] since it is not indexed."
+       }
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "query_shard_exception",
+        "reason": "failed to create query: field:[body] was indexed without position data; cannot run PhraseQuery",
+        "index": "${i1}",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "search_phase_execution_exception",
+      "reason": "all shards failed",
+      "phase": "query",
+      "grouped": true,
+      "failed_shards": [
+       {
+        "shard": 0,
+        "index": "${i1}",
+        "node": "<node>",
+        "reason": {
+         "type": "query_shard_exception",
+         "reason": "failed to create query: field:[body] was indexed without position data; cannot run PhraseQuery",
+         "index": "${i1}",
+         "index_uuid": "<index_uuid>",
+         "caused_by": {
+          "type": "illegal_state_exception",
+          "reason": "field:[body] was indexed without position data; cannot run PhraseQuery"
+         }
+        }
+       }
+      ],
+      "caused_by": {
+       "type": "query_shard_exception",
+       "reason": "failed to create query: field:[body] was indexed without position data; cannot run PhraseQuery",
+       "index": "${i1}",
+       "index_uuid": "<index_uuid>",
+       "caused_by": {
+        "type": "illegal_state_exception",
+        "reason": "field:[body] was indexed without position data; cannot run PhraseQuery"
+       }
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 0,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "index_false_keyword_doc_values_true_vs_false",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 1,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "1",
+        "_score": null,
+        "_source": {
+         "kw_dv": "alpha",
+         "kw_nodv": "beta",
+         "tag": "t1"
+        },
+        "sort": [
+         "1"
+        ]
+       }
+      ]
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "query_shard_exception",
+        "reason": "failed to create query: Cannot search on field [kw_nodv] since it is both not indexed, and does not have doc_values enabled.",
+        "index": "${i1}",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "search_phase_execution_exception",
+      "reason": "all shards failed",
+      "phase": "query",
+      "grouped": true,
+      "failed_shards": [
+       {
+        "shard": 0,
+        "index": "${i1}",
+        "node": "<node>",
+        "reason": {
+         "type": "query_shard_exception",
+         "reason": "failed to create query: Cannot search on field [kw_nodv] since it is both not indexed, and does not have doc_values enabled.",
+         "index": "${i1}",
+         "index_uuid": "<index_uuid>",
+         "caused_by": {
+          "type": "illegal_argument_exception",
+          "reason": "Cannot search on field [kw_nodv] since it is both not indexed, and does not have doc_values enabled."
+         }
+        }
+       }
+      ],
+      "caused_by": {
+       "type": "query_shard_exception",
+       "reason": "failed to create query: Cannot search on field [kw_nodv] since it is both not indexed, and does not have doc_values enabled.",
+       "index": "${i1}",
+       "index_uuid": "<index_uuid>",
+       "caused_by": {
+        "type": "illegal_argument_exception",
+        "reason": "Cannot search on field [kw_nodv] since it is both not indexed, and does not have doc_values enabled."
+       }
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 1,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "1",
+        "_score": null,
+        "_source": {
+         "kw_dv": "alpha",
+         "kw_nodv": "beta",
+         "tag": "t1"
+        },
+        "sort": [
+         "t1",
+         "1"
+        ]
+       }
+      ]
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "query_shard_exception",
+        "reason": "failed to create query: Cannot search on field [kw_nodv] since it is both not indexed, and does not have doc_values enabled.",
+        "index": "${i1}",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "search_phase_execution_exception",
+      "reason": "all shards failed",
+      "phase": "query",
+      "grouped": true,
+      "failed_shards": [
+       {
+        "shard": 0,
+        "index": "${i1}",
+        "node": "<node>",
+        "reason": {
+         "type": "query_shard_exception",
+         "reason": "failed to create query: Cannot search on field [kw_nodv] since it is both not indexed, and does not have doc_values enabled.",
+         "index": "${i1}",
+         "index_uuid": "<index_uuid>",
+         "caused_by": {
+          "type": "illegal_argument_exception",
+          "reason": "Cannot search on field [kw_nodv] since it is both not indexed, and does not have doc_values enabled."
+         }
+        }
+       }
+      ],
+      "caused_by": {
+       "type": "query_shard_exception",
+       "reason": "failed to create query: Cannot search on field [kw_nodv] since it is both not indexed, and does not have doc_values enabled.",
+       "index": "${i1}",
+       "index_uuid": "<index_uuid>",
+       "caused_by": {
+        "type": "illegal_argument_exception",
+        "reason": "Cannot search on field [kw_nodv] since it is both not indexed, and does not have doc_values enabled."
+       }
+      }
+     },
+     "status": 400
+    }
+   }
+  ]
+ },
+ {
+  "name": "index_false_numeric_and_date_doc_values_vs_disabled",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 1,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "1",
+        "_score": null,
+        "_source": {
+         "n_dv": 100,
+         "n_nodv": 200,
+         "d_nodv": "2024-05-01T00:00:00Z",
+         "tag": "a"
+        },
+        "sort": [
+         "1"
+        ]
+       }
+      ]
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "query_shard_exception",
+        "reason": "failed to create query: Cannot search on field [n_nodv] since it is both not indexed, and does not have doc_values enabled.",
+        "index": "${i1}",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "search_phase_execution_exception",
+      "reason": "all shards failed",
+      "phase": "query",
+      "grouped": true,
+      "failed_shards": [
+       {
+        "shard": 0,
+        "index": "${i1}",
+        "node": "<node>",
+        "reason": {
+         "type": "query_shard_exception",
+         "reason": "failed to create query: Cannot search on field [n_nodv] since it is both not indexed, and does not have doc_values enabled.",
+         "index": "${i1}",
+         "index_uuid": "<index_uuid>",
+         "caused_by": {
+          "type": "illegal_argument_exception",
+          "reason": "Cannot search on field [n_nodv] since it is both not indexed, and does not have doc_values enabled."
+         }
+        }
+       }
+      ],
+      "caused_by": {
+       "type": "query_shard_exception",
+       "reason": "failed to create query: Cannot search on field [n_nodv] since it is both not indexed, and does not have doc_values enabled.",
+       "index": "${i1}",
+       "index_uuid": "<index_uuid>",
+       "caused_by": {
+        "type": "illegal_argument_exception",
+        "reason": "Cannot search on field [n_nodv] since it is both not indexed, and does not have doc_values enabled."
+       }
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 0,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 1,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "1",
+        "_score": null,
+        "_source": {
+         "n_dv": 100,
+         "n_nodv": 200,
+         "d_nodv": "2024-05-01T00:00:00Z",
+         "tag": "a"
+        },
+        "sort": [
+         "1"
+        ]
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "index_false_bool_count_query_string_vs_enabled_false",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "query_shard_exception",
+        "reason": "failed to create query: Cannot search on field [secret] since it is not indexed.",
+        "index": "${i1}",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "search_phase_execution_exception",
+      "reason": "all shards failed",
+      "phase": "query",
+      "grouped": true,
+      "failed_shards": [
+       {
+        "shard": 0,
+        "index": "${i1}",
+        "node": "<node>",
+        "reason": {
+         "type": "query_shard_exception",
+         "reason": "failed to create query: Cannot search on field [secret] since it is not indexed.",
+         "index": "${i1}",
+         "index_uuid": "<index_uuid>",
+         "caused_by": {
+          "type": "illegal_argument_exception",
+          "reason": "Cannot search on field [secret] since it is not indexed."
+         }
+        }
+       }
+      ],
+      "caused_by": {
+       "type": "query_shard_exception",
+       "reason": "failed to create query: Cannot search on field [secret] since it is not indexed.",
+       "index": "${i1}",
+       "index_uuid": "<index_uuid>",
+       "caused_by": {
+        "type": "illegal_argument_exception",
+        "reason": "Cannot search on field [secret] since it is not indexed."
+       }
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_count",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "query_shard_exception",
+        "reason": "failed to create query: Cannot search on field [secret] since it is not indexed.",
+        "index": "${i1}",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "search_phase_execution_exception",
+      "reason": "all shards failed",
+      "phase": "query",
+      "grouped": true,
+      "failed_shards": [
+       {
+        "shard": 0,
+        "index": "${i1}",
+        "node": "<node>",
+        "reason": {
+         "type": "query_shard_exception",
+         "reason": "failed to create query: Cannot search on field [secret] since it is not indexed.",
+         "index": "${i1}",
+         "index_uuid": "<index_uuid>",
+         "caused_by": {
+          "type": "illegal_argument_exception",
+          "reason": "Cannot search on field [secret] since it is not indexed."
+         }
+        }
+       }
+      ],
+      "caused_by": {
+       "type": "query_shard_exception",
+       "reason": "failed to create query: Cannot search on field [secret] since it is not indexed.",
+       "index": "${i1}",
+       "index_uuid": "<index_uuid>",
+       "caused_by": {
+        "type": "illegal_argument_exception",
+        "reason": "Cannot search on field [secret] since it is not indexed."
+       }
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "query_shard_exception",
+        "reason": "failed to create query: Cannot search on field [secret] since it is not indexed.",
+        "index": "${i1}",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "search_phase_execution_exception",
+      "reason": "all shards failed",
+      "phase": "query",
+      "grouped": true,
+      "failed_shards": [
+       {
+        "shard": 0,
+        "index": "${i1}",
+        "node": "<node>",
+        "reason": {
+         "type": "query_shard_exception",
+         "reason": "failed to create query: Cannot search on field [secret] since it is not indexed.",
+         "index": "${i1}",
+         "index_uuid": "<index_uuid>",
+         "caused_by": {
+          "type": "illegal_argument_exception",
+          "reason": "Cannot search on field [secret] since it is not indexed."
+         }
+        }
+       }
+      ],
+      "caused_by": {
+       "type": "query_shard_exception",
+       "reason": "failed to create query: Cannot search on field [secret] since it is not indexed.",
+       "index": "${i1}",
+       "index_uuid": "<index_uuid>",
+       "caused_by": {
+        "type": "illegal_argument_exception",
+        "reason": "Cannot search on field [secret] since it is not indexed."
+       }
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 0,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "pit_invalid_id_non_base64_in_msearch",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_msearch",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "invalid id: [not!valid@base64#id]"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "invalid id: [not!valid@base64#id]",
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "Illegal base64 character 21"
+      }
+     },
+     "status": 400
+    }
+   }
+  ]
+ },
+ {
+  "name": "pit_invalid_id_valid_base64_garbage_in_msearch",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_msearch",
+    "status": 500,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "unsupported_version_exception",
+        "reason": "Unsupported version [ES 0.0.0]"
+       }
+      ],
+      "type": "unsupported_version_exception",
+      "reason": "Unsupported version [ES 0.0.0]"
+     },
+     "status": 500
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_count",
+    "status": 200,
+    "response": {
+     "count": 1,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "pit_with_index_in_path_and_empty_or_missing_id",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "action_request_validation_exception",
+        "reason": "Validation Failed: 1: [indices] cannot be used with point in time;"
+       }
+      ],
+      "type": "action_request_validation_exception",
+      "reason": "Validation Failed: 1: [indices] cannot be used with point in time;"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "action_request_validation_exception",
+        "reason": "Validation Failed: 1: [indices] cannot be used with point in time;"
+       }
+      ],
+      "type": "action_request_validation_exception",
+      "reason": "Validation Failed: 1: [indices] cannot be used with point in time;"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "point int time id is not provided"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "point int time id is not provided"
+     },
+     "status": 400
+    }
+   }
+  ]
+ },
+ {
+  "name": "pit_invalid_keep_alive_unknown_field_and_index_header_in_msearch",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_msearch",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "x_content_parse_exception",
+        "reason": "[<pos>] [pit] failed to parse field [keep_alive]"
+       }
+      ],
+      "type": "x_content_parse_exception",
+      "reason": "[<pos>] [pit] failed to parse field [keep_alive]",
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "failed to parse setting [keep_alive] with value [not_a_time] as a time value: unit is missing or unrecognized"
+      }
+     },
+     "status": 400
+    }
+   }
+  ]
+ },
+ {
+  "name": "alias_write_update_delete_multi_index_no_write_index",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i2}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "status": 200,
+    "response": {
+     "acknowledged": true
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${a1}/_doc/1?refresh=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "no write index is defined for alias [${a1}]. The write index may be explicitly disabled using is_write_index=false or the alias points to multiple indices without one being designated as a write index"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "no write index is defined for alias [${a1}]. The write index may be explicitly disabled using is_write_index=false or the alias points to multiple indices without one being designated as a write index"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${a1}/_update/1",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "no write index is defined for alias [${a1}]. The write index may be explicitly disabled using is_write_index=false or the alias points to multiple indices without one being designated as a write index"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "no write index is defined for alias [${a1}]. The write index may be explicitly disabled using is_write_index=false or the alias points to multiple indices without one being designated as a write index"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${a1}/_doc/1",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "no write index is defined for alias [${a1}]. The write index may be explicitly disabled using is_write_index=false or the alias points to multiple indices without one being designated as a write index"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "no write index is defined for alias [${a1}]. The write index may be explicitly disabled using is_write_index=false or the alias points to multiple indices without one being designated as a write index"
+     },
+     "status": 400
+    }
+   }
+  ]
+ },
+ {
+  "name": "alias_get_head_source_multi_index_alias_error",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i2}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}/_doc/2?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i2}",
+     "_id": "2",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "status": 200,
+    "response": {
+     "acknowledged": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${a1}/_doc/1",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "alias [${a1}] has more than one index associated with it [${i1}, ${i2}], can't execute a single index op"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "alias [${a1}] has more than one index associated with it [${i1}, ${i2}], can't execute a single index op"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "HEAD",
+    "path": "/${a1}/_doc/1",
+    "status": 400,
+    "response": null
+   },
+   {
+    "method": "GET",
+    "path": "/${a1}/_source/1",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "alias [${a1}] has more than one index associated with it [${i1}, ${i2}], can't execute a single index op"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "alias [${a1}] has more than one index associated with it [${i1}, ${i2}], can't execute a single index op"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${a1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 2,
+      "successful": 2,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 2,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "1",
+        "_score": null,
+        "_source": {
+         "title": "from i1",
+         "tag": "a"
+        },
+        "sort": [
+         "a",
+         "1"
+        ]
+       },
+       {
+        "_index": "${i2}",
+        "_id": "2",
+        "_score": null,
+        "_source": {
+         "title": "from i2",
+         "tag": "b"
+        },
+        "sort": [
+         "b",
+         "2"
+        ]
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "alias_multiple_write_indexes_conflict_error",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i2}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "status": 500,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_state_exception",
+        "reason": "alias [${a1}] has more than one write index [${i2},${i1}]"
+       }
+      ],
+      "type": "illegal_state_exception",
+      "reason": "alias [${a1}] has more than one write index [${i2},${i1}]"
+     },
+     "status": 500
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "status": 200,
+    "response": {
+     "acknowledged": true
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${a1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}/_alias/${a1}",
+    "status": 500,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_state_exception",
+        "reason": "alias [${a1}] has more than one write index [${i2},${i1}]"
+       }
+      ],
+      "type": "illegal_state_exception",
+      "reason": "alias [${a1}] has more than one write index [${i2},${i1}]"
+     },
+     "status": 500
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "_seq_no": 0,
+     "_primary_term": 1,
+     "found": true,
+     "_source": {
+      "title": "routed to i1"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "alias_write_disabled_single_index_and_bulk_multi_index_alias",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i2}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "status": 200,
+    "response": {
+     "acknowledged": true
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${a1}/_doc/1?refresh=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "no write index is defined for alias [${a1}]. The write index may be explicitly disabled using is_write_index=false or the alias points to multiple indices without one being designated as a write index"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "no write index is defined for alias [${a1}]. The write index may be explicitly disabled using is_write_index=false or the alias points to multiple indices without one being designated as a write index"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": true,
+     "items": [
+      {
+       "index": {
+        "_index": "${a2}",
+        "_id": "1",
+        "status": 400,
+        "error": {
+         "type": "illegal_argument_exception",
+         "reason": "no write index is defined for alias [${a2}]. The write index may be explicitly disabled using is_write_index=false or the alias points to multiple indices without one being designated as a write index"
+        }
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${a2}/_mapping",
+    "status": 200,
+    "response": {
+     "acknowledged": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_mapping",
+    "status": 200,
+    "response": {
+     "${i2}": {
+      "mappings": {
+       "properties": {
+        "tag": {
+         "type": "keyword"
+        },
+        "title": {
+         "type": "text"
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ }
+]

@@ -362,7 +362,8 @@ class Index:
                     cause = {"type": "illegal_argument_exception",          # a whole number outside a byte or short
                              "reason": f"Value [{shown}] is out of range for a {kind}"}
                 else:
-                    cause = {"type": "number_format_exception" if kind in FLOATS else "illegal_argument_exception",
+                    cause = {"type": "number_format_exception" if kind in FLOATS or kind in ("integer", "short", "byte")
+                             else "illegal_argument_exception",
                              "reason": f'For input string: "{shown}"'}
                 raise Failure(400, "mapper_parsing_exception", f"failed to parse field [{path}] of type [{kind}] in "
                               f"document with id '{doc_id}'. Preview of field's value: '{shown}'", cause=cause) from None
@@ -1012,6 +1013,9 @@ class Engine(More):
         for head, search in zip(lines[::2], lines[1::2]):
             target = head.get("index") or default or "_all"
             target = ",".join(target) if isinstance(target, list) else target
+            if isinstance(search, dict) and isinstance(search.get("pit"), dict):
+                responses.append(self._msearch_pit(head, search))
+                continue
             self._validate_query((search or {}).get("query"))
             try:
                 responses.append({**self._run_search(target, search or {}, {}), "status": 200})
@@ -1022,6 +1026,28 @@ class Engine(More):
                 index = self.indexes[target] if getattr(f, "shard", False) and target in self.indexes else None
                 responses.append({"error": f.body(index)["error"], "status": f.status})
         return 200, {"took": 1, "responses": responses}
+
+    def _msearch_pit(self, head: dict, search: dict) -> dict:
+        """An msearch item with a point in time: a malformed one fails the whole request, as recorded."""
+        pit = search["pit"]
+        for key in pit:
+            if key not in ("id", "keep_alive"):
+                raise Failure(400, "x_content_parse_exception", f"[1:1] [pit] unknown field [{key}]")
+        if pit.get("keep_alive") is not None and not re.fullmatch(r"\d+(nanos|micros|ms|s|m|h|d)", str(pit["keep_alive"])):
+            raise Failure(400, "x_content_parse_exception", "[1:1] [pit] failed to parse field [keep_alive]")
+        if not pit.get("id"):
+            raise bad("point int time id is not provided")
+        if not self._is_token(pit["id"], "pit"):
+            if self._pit_version(pit["id"]):
+                raise self._pit_version(pit["id"])
+            raise bad(f"invalid id: [{pit['id']}]")
+        if head.get("index"):
+            raise Failure(400, "action_request_validation_exception", "Validation Failed: 1: [indices] cannot be used "
+                                                                      "with point in time;")
+        try:
+            return {**self._pit_search(search, {}), "status": 200}
+        except Failure as f:
+            return {"error": f.body(None)["error"], "status": f.status}
 
     def _reindex(self, body: dict, params: dict) -> tuple:
         source, dest = body.get("source") or {}, body.get("dest") or {}
@@ -1110,11 +1136,13 @@ class Engine(More):
 
     def _route(self, method, parts, params, body, trailing) -> tuple:
         if len(parts) >= 2 and not parts[0].startswith("_") and not parts[1].startswith("_") or (
-                len(parts) == 3 and parts[1] == "_mapping" and method in ("PUT", "POST")):
+                len(parts) == 3 and parts[1] == "_mapping"):
             f = Failure(400, "", "")                    # a type name in the path: removed in 2.0, no route
             uri = "/" + "/".join(parts) + ("/" if trailing else "")
             f.body = lambda index=None: {"error": f"no handler found for uri [{uri}] and method [{method}]"}
             raise f
+        if len(parts) == 2 and parts[1] == "_mapping" and "include_type_name" in params:
+            raise bad(f"request [/{'/'.join(parts)}] contains unrecognized parameter: [include_type_name]")
         if parts == ["_bulk"] and method not in ("POST", "PUT"):
             raise self._method(method, parts, "POST, PUT")
         if len(parts) == 2 and not parts[0].startswith("_") and parts[1] in INDEX_APIS and \
@@ -1213,7 +1241,19 @@ class Engine(More):
             if method == "PUT":
                 given = (body or {}).get("index", (body or {}).get("settings", body or {}))
                 given = {k.replace("index.", "", 1): v for k, v in (given.get("index", given) if isinstance(given, dict) else {}).items()}
-                fixed = [k for k in given if k in ("number_of_shards", "codec", "routing_partition_size")]
+                private = [k for k in given if k in ("version.created", "uuid", "creation_date", "provided_name")]
+                if private:
+                    raise Failure(400, "settings_exception" if self.major >= (3, 0) else "illegal_argument_exception",
+                                  f"can not update private setting [index.{private[0]}]; this setting is managed by OpenSearch")
+                if "derived_source.enabled" in given and self.major < (3, 0):
+                    hint = "did you mean [index.remote_store.enabled]?" if self.major < (2, 19) else \
+                        "did you mean any of [index.knn.derived_source.enabled, index.remote_store.enabled]?"
+                    raise bad(f"unknown setting [index.derived_source.enabled] {hint}")
+                if given.get("query.max_nested_depth") is not None and int(given["query.max_nested_depth"]) < 1:
+                    raise bad(f"Failed to parse value [{given['query.max_nested_depth']}] for setting "
+                              "[index.query.max_nested_depth] must be >= 1")
+                fixed = [k for k in given if k in ("number_of_shards", "codec", "routing_partition_size",
+                                                   "derived_source.enabled")]
                 if fixed and not ix.closed:
                     raise bad(f"Can't update non dynamic settings [[{', '.join('index.' + k for k in fixed)}]] for open indices "
                               f"[[{ix.name}/{ix.uuid}]]")
@@ -1277,6 +1317,8 @@ class Engine(More):
         if api == "_search" and parts[2:3] == ["point_in_time"] and method == "POST":
             return 200, self._pit_open(name, params)
         if api == "_search" and method in ("GET", "POST"):
+            if (body or {}).get("pit") is not None and not (body["pit"] or {}).get("id"):
+                raise bad("point int time id is not provided")
             if (body or {}).get("pit") is not None:
                 raise Failure(400, "action_request_validation_exception", "Validation Failed: 1: [indices] cannot be used "
                                                                           "with point in time;")
@@ -1496,12 +1538,14 @@ class Engine(More):
         return self.indexes[name]
 
     def _check_depth(self, ix: Index, source):
-        def nesting(v) -> int:
-            if isinstance(v, dict):
-                return 1 + max((nesting(x) for x in v.values()), default=0)
-            if isinstance(v, list):
-                return 1 + max((nesting(x) for x in v), default=0)
-            return 0
+        def nesting(v) -> int:                      # without recursion: a document may be nested 1000+ deep
+            deepest, todo = 0, [(v, 1)]
+            while todo:
+                x, d = todo.pop()
+                if isinstance(x, (dict, list)):
+                    deepest = max(deepest, d)
+                    todo.extend((y, d + 1) for y in (x.values() if isinstance(x, dict) else x))
+            return deepest
         if self.major >= (2, 19) and nesting(source) > 1000:
             raise Failure(400, "mapper_parsing_exception", "failed to parse", cause={
                 "type": "stream_constraints_exception", "reason": f"Document nesting depth ({nesting(source)}) exceeds "
@@ -1714,7 +1758,8 @@ class Engine(More):
                 if action in ("index", "create"):
                     source = lines[i]
                     i += 1
-                    status, out = self._index_doc(index, doc_id, source, params, create=action == "create")
+                    status, out = self._index_doc(self._write_index(index), doc_id, source, params,
+                                                  create=action == "create")
                 elif action == "update":
                     source = lines[i]
                     i += 1
@@ -1806,8 +1851,8 @@ class Engine(More):
                 old = self.major < (2, 19) and mapped is not None and mapped.get("type") == "keyword" and \
                     name in ("term", "terms", "match", "match_phrase")     # 2.18: no doc-values fallback for these
                 if mapped is not None and mapped.get("index") is False and mapped.get("doc_values") is False and \
-                        mapped.get("type") not in ("keyword", "text", "boolean"):
-                    return {}                           # a number or date neither indexed nor in doc values: no hits
+                        mapped.get("type") == "date":
+                    return {}                           # a date neither indexed nor in doc values: no hits (recorded)
                 if mapped is not None and mapped.get("index") is False and (
                         mapped.get("doc_values") is False or mapped.get("type") == "text" or old):
                     why = f"Cannot search on field [{field}] since it is " + (
