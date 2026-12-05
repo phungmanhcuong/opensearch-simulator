@@ -173,12 +173,40 @@ def parse_date(value) -> int:
     return ms
 
 
+def spread(props: dict) -> dict:
+    """Mapping properties with dotted names turned into objects, as the node keeps them: "a.b" -> a: {properties: {b}}."""
+    out: dict = {}
+    for key, spec in (props or {}).items():
+        spec = dict(spec) if isinstance(spec, dict) else spec
+        if isinstance(spec, dict) and isinstance(spec.get("properties"), dict):
+            spec["properties"] = spread(spec["properties"])
+        if "." not in key:
+            if key in out and "properties" in out[key] and isinstance(spec, dict):
+                out[key] = {**out[key], **spec, "properties": {**out[key]["properties"], **(spec.get("properties") or {})}}
+            else:
+                out[key] = spec
+            continue
+        parts, holder = key.split("."), out
+        for part in parts[:-1]:
+            holder = holder.setdefault(part, {"properties": {}}).setdefault("properties", {})
+        holder[parts[-1]] = spec
+    return out
+
+
+def mapping_failure(why: str, inner: str = "mapper_parsing_exception") -> Failure:
+    f = Failure(400, "mapper_parsing_exception", f"Failed to parse mapping [_doc]: {why}")
+    f.body = lambda index=None: {"error": {
+        "root_cause": [{"type": "mapper_parsing_exception", "reason": why}], "type": "mapper_parsing_exception",
+        "reason": f"Failed to parse mapping [_doc]: {why}", "caused_by": {"type": inner, "reason": why}}, "status": 400}
+    return f
+
+
 class Index:
     def __init__(self, name: str, mappings: dict):
         self.name = name
         self.uuid = base64.urlsafe_b64encode(os.urandom(16)).decode().rstrip("=")
         self.created = int(time.time() * 1000)
-        self.properties: dict = copy.deepcopy((mappings or {}).get("properties") or {})
+        self.properties: dict = spread(copy.deepcopy((mappings or {}).get("properties") or {}))
         self.dynamic = (mappings or {}).get("dynamic", True)      # true, false or "strict"
         self._normalise(self.properties)
         self.docs: dict = {}            # id -> {"source", "version", "seq", "order", "fields"}
@@ -240,6 +268,7 @@ class Index:
         def ordered(props):
             out = {}
             for k, v in sorted(props.items()):
+                v = {x: y for x, y in v.items() if not (x in ("index", "doc_values", "enabled") and y is True)}
                 if "properties" in v:
                     v = {**{x: y for x, y in v.items() if x != "properties" and not (x == "type" and y == "object")},
                          "properties": ordered(v["properties"])}
@@ -282,7 +311,7 @@ class Index:
                 elif kind in INTS:
                     if isinstance(value, bool):
                         raise ValueError("bool")
-                    if spec.get("coerce") is False and (isinstance(value, str) or (isinstance(value, float) and value != int(value))):
+                    if spec.get("coerce", self.settings.get("mapping.coerce") != "false") is False and (isinstance(value, str) or (isinstance(value, float) and value != int(value))):
                         why = "Integer value passed as String" if isinstance(value, str) else \
                             f"{value} cannot be converted to {kind.capitalize()} without data loss"
                         raise Failure(400, "mapper_parsing_exception", f"failed to parse field [{path}] of type [{kind}] in "
@@ -570,7 +599,7 @@ class Engine(More):
         merged = Index("", {})
         merged.parts = len(found)
         for ix, flt in found:
-            self._merge_mapping(merged, ix.properties)
+            self._merge_mapping(merged, ix.properties, lenient=True)
             allowed = None if flt is None else set(self._query(ix, flt))
             for doc_id, doc in ix.docs.items():
                 if allowed is None or doc_id in allowed:
@@ -1242,7 +1271,7 @@ class Engine(More):
         self.indexes[name] = ix
         for source in (template.get("settings") or {}, body.get("settings") or {}):
             flat = source.get("index", source) if isinstance(source, dict) else {}
-            ix.settings.update({k.replace("index.", "", 1): str(v) for k, v in flat.items()
+            ix.settings.update({k.replace("index.", "", 1): str(v).lower() if isinstance(v, bool) else str(v) for k, v in flat.items()
                                 if k.replace("index.", "", 1) not in ("number_of_shards", "number_of_replicas", "analysis")})
         for alias, opt in {**(template.get("aliases") or {}), **(body.get("aliases") or {})}.items():
             self.aliases.setdefault(alias, {})[name] = {"filter": (opt or {}).get("filter"),
@@ -1261,22 +1290,60 @@ class Engine(More):
                             "ip_range", "version", "semantic", "star_tree", "derived"):
                     raise NotSimulated(f"field type [{kind}] is not simulated")
                 raise Failure(400, "mapper_parsing_exception", f"No handler for type [{kind}] declared on field [{name}]")
+            if "coerce" in spec and kind not in INTS and kind not in FLOATS:
+                raise mapping_failure(f"unknown parameter [coerce] on mapper [{name}] of type [{kind}]")
             Engine._check_types(spec.get("properties") or {})
             Engine._check_types(spec.get("fields") or {})
 
     @staticmethod
-    def _merge_mapping(ix: Index, new: dict, props: Optional[dict] = None, prefix: str = ""):
-        props = ix.properties if props is None else props
-        for key, spec in new.items():
-            old = props.get(key)
+    def _merge_mapping(ix: Index, new: dict, props: Optional[dict] = None, prefix: str = "", lenient: bool = False):
+        """Add to a mapping. Nothing changes when any part is refused; lenient is for the merged view of several indexes."""
+        top = props is None
+        work = copy.deepcopy(ix.properties) if top else props
+
+        def shown(v):
+            return "null" if v is None else str(v).lower() if isinstance(v, bool) else str(v)
+
+        for key, spec in spread(new).items():
+            old = work.get(key)
             if old is None:
-                props[key] = copy.deepcopy(spec)
-                Index._normalise({key: props[key]})
-            elif "properties" in spec and "properties" in old:
-                Engine._merge_mapping(ix, spec["properties"], old["properties"], prefix + key + ".")
-            elif old.get("type") != spec.get("type"):
-                raise bad(f"mapper [{prefix}{key}] cannot be changed from type [{old.get('type', 'object')}] to "
-                          f"[{spec.get('type', 'object')}]")
+                work[key] = copy.deepcopy(spec)
+                Index._normalise({key: work[key]})
+                continue
+            was, now = old.get("type", "object"), spec.get("type", "object")
+            if lenient:
+                if "properties" in spec and "properties" in old:
+                    Engine._merge_mapping(ix, spec["properties"], old["properties"], prefix + key + ".", True)
+                continue
+            if {was, now} == {"object", "nested"}:
+                raise bad("cannot change object mapping from non-nested to nested" if now == "nested" else
+                          "cannot change object mapping from nested to non-nested")
+            if was != now:
+                raise bad(f"mapper [{prefix}{key}] cannot be changed from type [{was}] to [{now}]")
+            if was in ("object", "nested"):
+                if "enabled" in spec and spec["enabled"] != old.get("enabled", True):
+                    raise Failure(500, "mapper_exception", "the [enabled] parameter can't be updated for the object mapping "
+                                  f"[{prefix}{key}]")
+                if spec.get("properties"):
+                    Engine._merge_mapping(ix, spec["properties"], old.setdefault("properties", {}), prefix + key + ".")
+                if "dynamic" in spec:
+                    old["dynamic"] = str(spec["dynamic"]).lower()
+                continue
+            for param, default in (("index", True), ("doc_values", True), ("null_value", None), ("normalizer", None),
+                                   ("analyzer", "default" if was == "text" else None), ("format", None)):
+                if param in spec and spec[param] != old.get(param, default) and not (
+                        param == "analyzer" and spec[param] == old.get(param, "standard")):
+                    raise bad(f"Mapper for [{prefix}{key}] conflicts with existing mapper:\n\tCannot update parameter "
+                              f"[{param}] from [{shown(old.get(param, default))}] to [{shown(spec[param])}]")
+            for param in ("ignore_above", "copy_to", "coerce", "ignore_malformed", "search_analyzer"):
+                if param in spec:
+                    old[param] = copy.deepcopy(spec[param])
+            if spec.get("fields"):
+                for name, sub in spec["fields"].items():
+                    old.setdefault("fields", {}).setdefault(name, copy.deepcopy(sub))
+            Index._normalise({key: old})
+        if top:
+            ix.properties = work
 
     # ------------------------------------------------------------------------------------------- documents
     def _auto(self, name: str) -> Index:
@@ -1557,6 +1624,17 @@ class Engine(More):
             raise parsing("[_na] query malformed, must start with start_object" if not isinstance(q, dict)
                           else f"[{list(q)[0]}] malformed query, expected [END_OBJECT] but found [FIELD_NAME]")
         (name, spec), = q.items()
+        if name in ("term", "terms", "prefix", "wildcard", "fuzzy", "regexp", "match", "match_phrase", "range",
+                    "match_phrase_prefix", "match_bool_prefix") and isinstance(spec, dict):
+            for field in spec:
+                mapped = ix.field(field) if isinstance(field, str) and field != "boost" else None
+                if mapped is not None and mapped.get("index") is False and (
+                        mapped.get("doc_values") is False or mapped.get("type") == "text"):
+                    why = f"Cannot search on field [{field}] since it is " + (
+                        "not indexed." if mapped.get("type") == "text" else
+                        "both not indexed, and does not have doc_values enabled.")
+                    raise Failure(400, "query_shard_exception", "failed to create query: " + why, in_search=True,
+                                  cause={"type": "illegal_argument_exception", "reason": why})
         if name in ("term", "terms", "prefix", "wildcard", "fuzzy", "regexp") and isinstance(spec, dict) and ix.analysis:
             spec = self._normalized(ix, name, spec)
         if name == "match_all":
@@ -1568,6 +1646,10 @@ class Engine(More):
             return {i: float32(spec.get("boost", 1.0)) for i, d in ix.docs.items() if d.get("_id", i) in wanted}
         if name == "exists":
             field = spec["field"]
+            mapped = ix.field(field)
+            if mapped is not None and mapped.get("index") is False and (
+                    mapped.get("doc_values") is False or mapped.get("type") == "text"):
+                return {}
             return {i: 1.0 for i, d in ix.docs.items()
                     if any(k == field or k.startswith(field + ".") for k, v in d["fields"].items() if v)}
         if name == "term":
@@ -1962,6 +2044,14 @@ class Engine(More):
             rows = kept
         page = rows[start:start + size]
         self._last_page = [r[0] for r in page]
+        for wanted_field in body.get("docvalue_fields") or []:
+            wanted_field = wanted_field if isinstance(wanted_field, str) else wanted_field.get("field")
+            mapped = ix.field(wanted_field) if "*" not in str(wanted_field) else None
+            if mapped is not None and mapped.get("type") == "text":
+                raise bad(FIELDDATA.format(wanted_field), in_search=True)
+            if mapped is not None and mapped.get("doc_values") is False:
+                raise bad(f"Can't load fielddata on [{wanted_field}] because fielddata is unsupported on fields of type "
+                          f"[{mapped['type']}]. Use doc values instead.", in_search=True)
         scored = plain or body.get("track_scores") or any(f == "_score" for f, _, _ in specs)
         keep_max = plain or body.get("track_scores")
         hits = []
