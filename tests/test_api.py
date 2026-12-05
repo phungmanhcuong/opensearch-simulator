@@ -52,8 +52,8 @@ def test_two_simulators_do_not_share_state():
 
 
 def test_outside_the_scope_says_so(sim):
-    with pytest.raises(NotSimulated, match="highlight"):
+    with pytest.raises(NotSimulated, match="suggest"):
         sim.request("POST", "/x/_doc/1", {"t": "a"})
-        sim.request("POST", "/x/_search", {"highlight": {"fields": {"t": {}}}})
-    status, body = call(sim, "GET", "/_cluster/health")
+        sim.request("POST", "/x/_search", {"suggest": {"s": {"text": "a", "term": {"field": "t"}}}})
+    status, body = call(sim, "GET", "/_snapshot")
     assert status == 501 and body["error"]["type"] == "not_simulated"
