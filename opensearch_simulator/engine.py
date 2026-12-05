@@ -30,45 +30,10 @@ FIELDDATA = ("Text fields are not optimised for operations that require per-docu
 K1, B = 1.2, 0.75
 
 
+from . import analysis
+from .analysis import GAP
+from .errors import Failure, NotSimulated, bad, parsing  # noqa: F401
 from .more import More, ScriptError  # noqa: E402
-
-
-class NotSimulated(NotImplementedError):
-    """The API or option is outside what this simulator covers (see docs/limits.md)."""
-
-
-class Failure(Exception):
-    def __init__(self, status: int, kind: str, reason: str, in_search: bool = False, cause: Optional[dict] = None,
-                 **extra):
-        super().__init__(reason)
-        self.status, self.kind, self.reason, self.cause, self.extra = status, kind, reason, cause, extra
-        self.shard = in_search          # raised while a shard ran a search: wrapped as "all shards failed"
-
-    def body(self, index: Optional["Index"] = None) -> dict:
-        root = {"type": self.kind, "reason": self.reason, **self.extra}
-        if self.shard and index is not None:
-            inner = {**root, **({"caused_by": self.cause} if self.cause else {})}
-            if self.kind == "query_shard_exception":
-                root.update(index=index.name, index_uuid=index.uuid)
-                inner = {**root, **({"caused_by": self.cause} if self.cause else {})}
-            err = {"root_cause": [root], "type": "search_phase_execution_exception", "reason": "all shards failed",
-                   "phase": "query", "grouped": True,
-                   "failed_shards": [{"shard": 0, "index": index.name, "node": "simulatedNode0000000000", "reason": inner}]}
-            if self.kind != "query_shard_exception":
-                err["caused_by"] = {**inner, "caused_by": inner}
-            return {"error": err, "status": self.status}
-        err = {"root_cause": [root], **root}
-        if self.cause:
-            err["caused_by"] = self.cause
-        return {"error": err, "status": self.status}
-
-
-def bad(reason: str, **kw) -> Failure:
-    return Failure(400, "illegal_argument_exception", reason, **kw)
-
-
-def parsing(reason: str) -> Failure:
-    return Failure(400, "parsing_exception", reason, line=1, col=1)
 
 
 def float32(x: float) -> float:
@@ -221,6 +186,7 @@ class Index:
         self.seq = -1
         self.order = 0
         self.settings: dict = {}        # index settings set by the caller, as text
+        self.analysis: dict = {}        # settings.analysis: {"analyzer": {...}, "filter": {...}, "normalizer": {...}}
         self.closed = False
 
     # -- mapping
@@ -263,6 +229,13 @@ class Index:
                 out += [f"{prefix}{key}.{sub}" for sub in spec.get("fields") or {}]
         return out
 
+    def terms(self, spec: dict, text: str, search: bool = False, analyzer: Optional[str] = None) -> list:
+        """The tokens of a text for a field: by the standard analyzer, or by the one the mapping names."""
+        name = analyzer or (search and spec.get("search_analyzer")) or spec.get("analyzer") or "standard"
+        if name == "standard" and "standard" not in (self.analysis.get("analyzer") or {}):
+            return tokens(text)
+        return analysis.terms(text, name, self.analysis)
+
     def mapping(self) -> dict:
         def ordered(props):
             out = {}
@@ -299,9 +272,11 @@ class Index:
             kind = spec.get("type")
             try:
                 if kind == "text":
-                    sink["f"].setdefault(path, []).append(tokens(str(value)))
+                    sink["f"].setdefault(path, []).append(self.terms(spec, str(value)))
                 elif kind == "keyword":
                     text = str(value).lower() if isinstance(value, bool) else str(value)
+                    if spec.get("normalizer"):
+                        text = analysis.normalize(text, spec["normalizer"], self.analysis)
                     if len(text) <= spec.get("ignore_above", 2 ** 31):
                         sink["f"].setdefault(path, []).append(text)
                 elif kind in INTS:
@@ -466,6 +441,8 @@ class Engine(More):
                     raise Failure(400, "json_parse_exception", "Unexpected character in the request body") from None
             if parts and not parts[0].startswith("_"):
                 index = self.indexes.get(parts[0])
+            if params.get("refresh") not in (None, "", "true", "false", "wait_for"):
+                raise bad(f"Unknown value for refresh: [{params['refresh']}].")
             status, answer = self._route(method, parts, params, body, trailing)
             if params.get("filter_path") and isinstance(answer, dict):
                 answer = self._filter_path(answer, params["filter_path"].split(","))
@@ -569,7 +546,7 @@ class Engine(More):
 
     KNOWN_QUERIES = {"match_all", "match_none", "ids", "exists", "term", "terms", "match", "match_phrase", "multi_match",
                      "prefix", "wildcard", "range", "constant_score", "bool", "query_string", "simple_query_string", "dis_max",
-                     "match_phrase_prefix", "match_bool_prefix", "fuzzy", "regexp", "nested", "terms_set"}
+                     "match_phrase_prefix", "match_bool_prefix", "fuzzy", "regexp", "nested", "terms_set", "function_score"}
 
     def _validate_query(self, q):
         """What the node refuses while it reads the request, before it looks at any index."""
@@ -577,7 +554,7 @@ class Engine(More):
             return
         (name, spec), = q.items()
         if name not in self.KNOWN_QUERIES:
-            if name in ("function_score", "script", "script_score", "more_like_this", "geo_distance", "geo_bounding_box",
+            if name in ("script", "script_score", "more_like_this", "geo_distance", "geo_bounding_box",
                         "has_child", "has_parent", "percolate", "knn", "neural", "span_term", "span_near", "boosting",
                         "intervals", "combined_fields", "rank_feature", "distance_feature", "wrapper", "hybrid", "geo_shape"):
                 raise NotSimulated(f"query [{name}] is not simulated")
@@ -601,10 +578,58 @@ class Engine(More):
         elif name == "dis_max" and isinstance(spec, dict):
             for c in spec.get("queries") or []:
                 self._validate_query(c)
-        elif name == "nested" and isinstance(spec, dict):
+        elif name in ("nested", "function_score") and isinstance(spec, dict):
             self._validate_query(spec.get("query"))
 
+    SEARCH_PARAMS = frozenset((
+        "q", "df", "analyzer", "analyze_wildcard", "default_operator", "lenient", "explain", "_source", "_source_includes",
+        "_source_excludes", "stored_fields", "docvalue_fields", "from", "size", "sort", "timeout", "terminate_after",
+        "track_scores", "track_total_hits", "version", "seq_no_primary_term", "request_cache", "routing", "preference",
+        "search_type", "scroll", "allow_no_indices", "expand_wildcards", "ignore_unavailable", "ignore_throttled",
+        "allow_partial_search_results", "batched_reduce_size", "ccs_minimize_roundtrips", "max_concurrent_shard_requests",
+        "pre_filter_shard_size", "rest_total_hits_as_int", "typed_keys", "stats", "suggest_field", "suggest_mode",
+        "suggest_size", "suggest_text", "phase_took", "search_pipeline", "cancel_after_time_interval",
+        "include_named_queries_score", "verbose_pipeline", "filter_path", "pretty", "human", "error_trace", "format",
+        "source", "source_content_type"))
+    BOOLEAN_PARAMS = ("allow_no_indices", "ignore_unavailable", "track_scores", "explain", "version", "seq_no_primary_term",
+                      "rest_total_hits_as_int", "typed_keys", "request_cache", "allow_partial_search_results", "lenient",
+                      "analyze_wildcard", "ignore_throttled")
+    AGG_TYPES = {"percentiles": "tdigest_percentiles", "percentile_ranks": "tdigest_percentile_ranks", "terms": "sterms"}
+
+    def _typed(self, ix: Index, aggs: dict, result: dict) -> dict:
+        """Aggregation names with their type in front, as typed_keys=true gives them."""
+        out = {}
+        for name, spec in aggs.items():
+            if name not in result:
+                continue
+            kind = next(k for k in spec if k not in ("aggs", "aggregations", "meta"))
+            shown = self.AGG_TYPES.get(kind, kind)
+            if kind == "terms":
+                field = (ix.field(spec[kind].get("field", "")) or {}).get("type")
+                shown = "lterms" if field in INTS or field in ("date", "boolean") else "dterms" if field in FLOATS else "sterms"
+            value, sub = result[name], spec.get("aggs", spec.get("aggregations"))
+            if sub and isinstance(value, dict):
+                buckets = value.get("buckets")
+                if isinstance(buckets, list):
+                    value = {**value, "buckets": [self._typed(ix, sub, b) | {k: v for k, v in b.items() if k not in sub} for b in buckets]}
+                elif isinstance(buckets, dict):
+                    value = {**value, "buckets": {key: self._typed(ix, sub, b) | {k: v for k, v in b.items() if k not in sub}
+                                                  for key, b in buckets.items()}}
+                else:
+                    value = {**{k: v for k, v in value.items() if k not in sub}, **self._typed(ix, sub, value)}
+            out[f"{shown}#{name}"] = value
+        return out
+
     def _run_search(self, expression: str, body: dict, params: dict) -> dict:
+        for key in params:
+            if key not in self.SEARCH_PARAMS:
+                raise bad(f"request [/{expression + '/' if expression != '_all' else ''}_search] contains unrecognized "
+                          f"parameter: [{key}]")
+        for key in self.BOOLEAN_PARAMS:
+            if params.get(key) not in (None, "", "true", "false"):
+                raise bad(f"Could not convert [{key}] to boolean", cause={
+                    "type": "illegal_argument_exception",
+                    "reason": f"Failed to parse value [{params[key]}] as only [true] or [false] are allowed."})
         self._validate_query(body.get("query"))
         ix, flt = self._target(expression, params)
         if params.get("q") is not None:
@@ -618,6 +643,10 @@ class Engine(More):
         out = self._search(ix, body, params)
         parts = getattr(ix, "parts", 1)
         out["_shards"] = {"total": parts, "successful": parts, "skipped": 0, "failed": 0}
+        if params.get("rest_total_hits_as_int") == "true" and isinstance(out["hits"].get("total"), dict):
+            out["hits"]["total"] = out["hits"]["total"]["value"]
+        if params.get("typed_keys") == "true" and "aggregations" in out:
+            out["aggregations"] = self._typed(ix, body.get("aggs", body.get("aggregations")) or {}, out["aggregations"])
         return out
 
     # ------------------------------------------------------------------------------------------- aliases, templates
@@ -713,7 +742,15 @@ class Engine(More):
                 return 200, {"acknowledged": True}
         if head == "_msearch" and method in ("GET", "POST"):
             return self._msearch(None, body, params)
+        if head == "_search" and parts[1:2] == ["scroll"]:
+            return self._scroll(method, parts, params, body or {})
+        if head == "_search" and parts[1:2] == ["point_in_time"]:
+            return self._pit_delete(method, parts, body or {})
         if head == "_search" and method in ("GET", "POST"):
+            if (body or {}).get("pit") is not None:
+                return 200, self._pit_search(body, params)
+            if params.get("scroll") is not None:
+                return 200, self._scroll_start("_all", body or {}, params)
             return 200, self._run_search("_all", body or {}, params)
         if head == "_count" and method in ("GET", "POST"):
             return self._count("_all", body or {}, params)
@@ -740,7 +777,16 @@ class Engine(More):
     def _settings(self, ix: Index) -> dict:
         return {"replication": {"type": "DOCUMENT"}, "number_of_shards": "1", "provided_name": ix.name,
                 "creation_date": str(ix.created), "number_of_replicas": "1", "uuid": ix.uuid,
-                "version": {"created": "136407927"}, **ix.settings}
+                "version": {"created": "136407927"}, **ix.settings, **({"analysis": self._texts(ix.analysis)} if ix.analysis else {})}
+
+    @staticmethod
+    def _texts(value):
+        """Settings as the node shows them: every number and boolean as text."""
+        if isinstance(value, dict):
+            return {k: Engine._texts(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [Engine._texts(v) for v in value]
+        return str(value).lower() if isinstance(value, bool) else str(value)
 
     def _cat(self, what: str, expression: str, params: dict) -> list:
         if params.get("format") != "json":
@@ -829,28 +875,33 @@ class Engine(More):
     def _analyze(self, ix: Optional[Index], body: dict) -> dict:
         text = body.get("text")
         texts = text if isinstance(text, list) else [text]
-        analyzer = body.get("analyzer")
-        if analyzer is None and body.get("field") and ix is not None:
+        defs = ix.analysis if ix is not None else {}
+        name, normalizer = body.get("analyzer"), body.get("normalizer")
+        if name is None and normalizer is None and body.get("tokenizer") is None and body.get("field") and ix is not None:
             spec = ix.field(body["field"]) or {}
-            analyzer = "keyword" if spec.get("type") == "keyword" else spec.get("analyzer", "standard")
-        analyzer = analyzer or "standard"
-        out, position = [], 0
+            if spec.get("type") == "keyword":
+                name, normalizer = ("keyword", None) if not spec.get("normalizer") else (None, spec["normalizer"])
+            else:
+                name = spec.get("analyzer", "standard")
+        if normalizer is not None:
+            tokenizer, filters = "keyword", None
+        elif name is None and body.get("tokenizer") is not None:
+            tokenizer = body["tokenizer"]
+            filters = [analysis.check_filter(f, defs, "") for f in analysis._listed(body.get("filter"))]
+        else:
+            tokenizer, filters = analysis.chain(name or "standard", defs)
+        out, base = [], 0
         for one in texts:
             one = str(one)
-            if analyzer == "keyword":
-                found = [(one, 0, len(one), "word")]
-            elif analyzer == "whitespace":
-                found = [(m.group(), m.start(), m.end(), "word") for m in re.finditer(r"\S+", one)]
-            elif analyzer == "simple":
-                found = [(m.group().lower(), m.start(), m.end(), "word") for m in re.finditer(r"[^\W\d_]+", one)]
-            elif analyzer == "standard":
-                found = [(m.group().lower(), m.start(), m.end(), "<NUM>" if re.fullmatch(r"[\d.,]+", m.group()) else "<ALPHANUM>")
-                         for m in re.finditer(r"\w+(?:['’.]\w+)*", one)]
+            if normalizer is not None:
+                found = [(analysis.normalize(one, normalizer, defs), 0, len(one), "word", 0)]
             else:
-                raise NotSimulated(f"analyzer [{analyzer}] is not simulated")
-            for token, start, end, kind in found:
-                out.append({"token": token, "start_offset": start, "end_offset": end, "type": kind, "position": position})
-                position += 1
+                found = analysis.run(one, tokenizer, filters)
+            last = -1
+            for token, start, end, kind, position in found:
+                out.append({"token": token, "start_offset": start, "end_offset": end, "type": kind, "position": base + position})
+                last = max(last, position)
+            base += last + 1
         return {"tokens": out}
 
     def _route(self, method, parts, params, body, trailing) -> tuple:
@@ -978,7 +1029,14 @@ class Engine(More):
         if api == "_refresh":
             self._need(name)
             return 200, {"_shards": WRITE_SHARDS}
+        if api == "_search" and parts[2:3] == ["point_in_time"] and method == "POST":
+            return 200, self._pit_open(name, params)
         if api == "_search" and method in ("GET", "POST"):
+            if (body or {}).get("pit") is not None:
+                raise Failure(400, "action_request_validation_exception", "Validation Failed: 1: [indices] cannot be used "
+                                                                          "with point in time;")
+            if params.get("scroll") is not None:
+                return 200, self._scroll_start(name, body or {}, params)
             return 200, self._run_search(name, body or {}, params)
         if api == "_count" and method in ("GET", "POST"):
             return self._count(name, body or {}, params)
@@ -1058,7 +1116,16 @@ class Engine(More):
             if key != "properties":
                 mappings[key] = value
         self._check_types(mappings.get("properties") or {})
-        ix = self.indexes[name] = Index(name, mappings)
+        defs = {}
+        for source in (template.get("settings") or {}, body.get("settings") or {}):
+            flat = source.get("index", source) if isinstance(source, dict) else {}
+            for section, items in (flat.get("analysis") or source.get("analysis") or {}).items():
+                defs.setdefault(section, {}).update(copy.deepcopy(items))
+        analysis.check_settings(defs)
+        analysis.check_mapping(mappings.get("properties") or {}, defs)
+        ix = Index(name, mappings)
+        ix.analysis = defs
+        self.indexes[name] = ix
         for source in (template.get("settings") or {}, body.get("settings") or {}):
             flat = source.get("index", source) if isinstance(source, dict) else {}
             ix.settings.update({k.replace("index.", "", 1): str(v) for k, v in flat.items()
@@ -1284,7 +1351,7 @@ class Engine(More):
     # ------------------------------------------------------------------------------------------- queries
     def _stats(self, ix: Index, field: str) -> tuple:
         """(documents with the field, average field length) over the live documents."""
-        lengths = [sum(len(v) if isinstance(v, list) else 1 for v in d["fields"][field])
+        lengths = [sum(len(v) - v.count(GAP) if isinstance(v, list) else 1 for v in d["fields"][field])
                    for d in ix.docs.values() if d["fields"].get(field)]
         lengths = [n for n in lengths if n]
         return len(lengths), (sum(lengths) / len(lengths) if lengths else 0.0)
@@ -1296,7 +1363,7 @@ class Engine(More):
             values = d["fields"].get(field) or []
             if text:
                 freq = sum(v.count(term) for v in values)
-                length = sum(len(v) for v in values)
+                length = sum(len(v) - v.count(GAP) for v in values)
             else:
                 freq, length = sum(1 for v in values if v == term and type(v) is type(term)), 0
             if freq:
@@ -1309,6 +1376,26 @@ class Engine(More):
         for doc_id, (freq, length) in hits.items():
             norm = K1 * (1 - B + B * (norm_length(length) if text else 1) / avg) if avg else K1
             out[doc_id] = float32(boost * idf * (K1 + 1) * freq / (freq + norm))
+        return out
+
+    @staticmethod
+    def _normalized(ix: Index, name: str, spec: dict) -> dict:
+        """The query with its value put through the normalizer of a keyword field, as the node does before it looks."""
+        out = {}
+        for field, value in spec.items():
+            mapped = ix.field(field) if isinstance(field, str) else None
+            norm = (mapped or {}).get("normalizer") if (mapped or {}).get("type") == "keyword" else None
+            if norm and field != "boost":
+                def fix(v):
+                    return analysis.normalize(v, norm, ix.analysis) if isinstance(v, str) else v
+                if isinstance(value, dict):
+                    key = "value" if "value" in value else name
+                    value = {**value, **({key: fix(value[key])} if key in value else {})}
+                elif isinstance(value, list):
+                    value = [fix(v) for v in value]
+                else:
+                    value = fix(value)
+            out[field] = value
         return out
 
     def _one_field(self, name: str, spec) -> tuple:
@@ -1328,6 +1415,8 @@ class Engine(More):
             raise parsing("[_na] query malformed, must start with start_object" if not isinstance(q, dict)
                           else f"[{list(q)[0]}] malformed query, expected [END_OBJECT] but found [FIELD_NAME]")
         (name, spec), = q.items()
+        if name in ("term", "terms", "prefix", "wildcard", "fuzzy", "regexp") and isinstance(spec, dict) and ix.analysis:
+            spec = self._normalized(ix, name, spec)
         if name == "match_all":
             return {i: float32(spec.get("boost", 1.0)) for i in ix.docs}
         if name == "match_none":
@@ -1430,8 +1519,16 @@ class Engine(More):
             return {}
         query = options.get("query")
         if spec["type"] != "text":
+            if spec.get("normalizer") and isinstance(query, str):
+                query = analysis.normalize(query, spec["normalizer"], ix.analysis)
             return self._term(ix, field, query, options.get("boost", 1.0))
-        words = tokens(str(query))
+        words = ix.terms(spec, str(query), True, options.get("analyzer"))
+        while words and words[-1] == GAP:
+            words.pop()
+        while words and words[0] == GAP:
+            words.pop(0)
+        if not phrase:
+            words = [w for w in words if w != GAP]
         if not words:
             return {}
         boost = options.get("boost", 1.0)
@@ -1440,14 +1537,15 @@ class Engine(More):
             for i, d in ix.docs.items():
                 freq = 0
                 for v in d["fields"].get(field) or []:
-                    freq += sum(1 for p in range(len(v) - len(words) + 1) if v[p:p + len(words)] == words)
+                    freq += sum(1 for p in range(len(v) - len(words) + 1)
+                                if all(w == GAP or v[p + n] == w for n, w in enumerate(words)))
                 if freq:
-                    hits[i] = (freq, sum(len(v) for v in d["fields"][field]))
+                    hits[i] = (freq, sum(len(v) - v.count(GAP) for v in d["fields"][field]))
             if not hits:
                 return {}
             count, avg = self._stats(ix, field)
             idf = 0.0
-            for w in words:
+            for w in (w for w in words if w != GAP):
                 n = sum(1 for d in ix.docs.values() if any(w in v for v in d["fields"].get(field) or []))
                 idf += math.log(1 + (count - n + 0.5) / (n + 0.5))
             return {i: float32(boost * idf * (K1 + 1) * f / (f + K1 * (1 - B + B * norm_length(n) / avg)))
@@ -1635,7 +1733,7 @@ class Engine(More):
                  "post_filter", "terminate_after", "highlight", "collapse", "docvalue_fields", "fields"}
         for key in body:
             if key not in known:
-                if key in ("suggest", "rescore", "script_fields", "knn", "pit", "slice", "ext",
+                if key in ("suggest", "rescore", "script_fields", "knn", "slice", "ext",
                            "indices_boost", "profile", "runtime_mappings"):
                     raise NotSimulated(f"search option [{key}] is not simulated")
                 raise Failure(400, "parsing_exception", f"Unknown key for a {self._kind(body[key])} in [{key}].", line=1, col=1)
@@ -1651,7 +1749,11 @@ class Engine(More):
             raise bad("Result window is too large, from + size must be less than or equal to: [10000] but was "
                       f"[{start + size}]. See the scroll api for a more efficient way to request large data sets. This "
                       "limit can be set by changing the [index.max_result_window] index level setting.", in_search=True)
-        matched = self._matching(ix, body.get("query"))
+        outer, self._inner = getattr(self, "_inner", None), {}     # a search inside a search (inner hits) keeps its own
+        try:
+            matched = self._matching(ix, body.get("query"))
+        finally:
+            inner_hits, self._inner = self._inner, outer if outer is not None else {}
         if body.get("terminate_after"):
             matched = matched[:int(body["terminate_after"])]
         if body.get("post_filter") is not None:
@@ -1716,6 +1818,7 @@ class Engine(More):
                     kept.append(r)
             rows = kept
         page = rows[start:start + size]
+        self._last_page = [r[0] for r in page]
         scored = plain or body.get("track_scores") or any(f == "_score" for f, _, _ in specs)
         keep_max = plain or body.get("track_scores")
         hits = []
@@ -1755,6 +1858,8 @@ class Engine(More):
                     hit["highlight"] = marked
             if not plain:
                 hit["sort"] = values
+            if i in inner_hits:
+                hit["inner_hits"] = inner_hits[i]
             hits.append(hit)
         inner = {}
         track = body.get("track_total_hits", True)
@@ -1850,8 +1955,8 @@ class Engine(More):
                 self._check_aggs(spec.get("aggs", spec.get("aggregations")))
                 continue
             if kind not in self.METRICS + self.BUCKETS:
-                if kind in ("date_histogram", "date_range", "composite", "nested", "reverse_nested", "filters", "global",
-                            "top_hits", "percentiles", "percentile_ranks", "extended_stats", "significant_terms",
+                if kind in ("date_histogram", "date_range", "composite", "nested", "filters", "global",
+                            "top_hits", "percentiles", "extended_stats", "significant_terms",
                             "sampler", "geo_distance", "geohash_grid", "scripted_metric", "bucket_sort", "avg_bucket",
                             "sum_bucket", "max_bucket", "min_bucket", "cumulative_sum", "derivative", "multi_terms",
                             "rare_terms", "weighted_avg", "median_absolute_deviation", "matrix_stats", "auto_date_histogram",

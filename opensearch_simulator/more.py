@@ -3,12 +3,16 @@ aggregations, highlighting, and a small subset of Painless for scripted updates.
 from __future__ import annotations
 
 import ast
+import base64
 import copy
 import datetime
 import fnmatch
 import math
 import re
+import time
 from typing import Optional
+
+from .errors import Failure, NotSimulated
 
 WORD = re.compile(r"\w+(?:['’.]\w+)*")
 
@@ -138,6 +142,133 @@ class More:
     """Mixed into the engine."""
 
     # ------------------------------------------------------------------------------------------ queries
+    # ------------------------------------------------------------------------------- scroll and point in time
+    @staticmethod
+    def _keep_alive(text):
+        if not re.fullmatch(r"\d+(nanos|micros|ms|s|m|h|d)", str(text)):
+            raise Failure(400, "illegal_argument_exception", f"failed to parse [{text}]", cause={
+                "type": "number_format_exception", "reason": f'For input string: "{str(text)[:-1]}"'})
+
+    def _context_missing(self, index_name=None) -> Failure:
+        self._contexts = getattr(self, "_contexts", 0) + 1
+        why = {"type": "search_context_missing_exception", "reason": f"No search context found for id [{self._contexts}]"}
+        f = Failure(404, why["type"], why["reason"])
+        if index_name is None:
+            shard = {"shard": -1, "index": None, "reason": why}
+            body = {"root_cause": [why], "type": "search_phase_execution_exception", "reason": "all shards failed",
+                    "phase": "query", "grouped": True, "failed_shards": [shard], "caused_by": why}
+        else:
+            shard = {"shard": 0, "index": index_name, "node": "simulatedNode0000000000", "reason": why}
+            body = {"root_cause": [why], "type": "search_phase_execution_exception", "reason": "all shards failed",
+                    "phase": "query", "grouped": True, "failed_shards": [shard]}
+        f.body = lambda index=None: {"error": body, "status": 404}
+        return f
+
+    def _token(self, kind: str) -> str:
+        self._tokens = getattr(self, "_tokens", 0) + 1
+        return base64.urlsafe_b64encode(f"simulator:{kind}:{self._tokens:08d}".encode()).decode().rstrip("=")
+
+    @staticmethod
+    def _is_token(value, kind: str) -> bool:
+        try:
+            text = base64.urlsafe_b64decode(str(value) + "=" * (-len(str(value)) % 4)).decode()
+        except (ValueError, UnicodeDecodeError):
+            return False
+        return text.startswith(f"simulator:{kind}:")
+
+    def _scroll_start(self, expression: str, body: dict, params: dict) -> dict:
+        """The whole result is taken now, as a scroll reads the index as it was when the search ran."""
+        self._keep_alive(params["scroll"])
+        problems = []
+        if body.get("from") or params.get("from"):
+            problems.append("using [from] is not allowed in a scroll context")
+        size = int(params.get("size", body.get("size", 10)))
+        if size == 0:
+            problems.append("[size] cannot be [0] in a scroll context")
+        if problems:
+            raise Failure(400, "action_request_validation_exception", "Validation Failed: " + "".join(
+                f"{n}: {text};" for n, text in enumerate(problems, 1)))
+        rest = {k: v for k, v in params.items() if k not in ("scroll", "size")}
+        full = self._run_search(expression, {**body, "size": 10000}, rest)
+        token = self._token("scroll")
+        if not hasattr(self, "scrolls"):
+            self.scrolls = {}
+        self.scrolls[token] = {"hits": full["hits"]["hits"], "at": size, "size": size, "answer": full}
+        first = {k: v for k, v in full.items() if k != "hits"}
+        return {"_scroll_id": token, **first, "hits": {**full["hits"], "hits": full["hits"]["hits"][:size]}}
+
+    def _scroll(self, method: str, parts: list, params: dict, body: dict) -> tuple:
+        scrolls = self.__dict__.setdefault("scrolls", {})
+        given = body.get("scroll_id", params.get("scroll_id", parts[2] if len(parts) > 2 else None))
+        if method == "DELETE":
+            ids = list(scrolls) if given == "_all" else (given if isinstance(given, list) else [given])
+            freed = sum(1 for i in ids if not (scrolls.pop(i, None) or {"done": True}).get("done"))  # a scroll read to its end is gone
+            return (200 if freed or given == "_all" else 404), {"succeeded": True, "num_freed": freed}
+        if given is None:
+            raise Failure(400, "action_request_validation_exception", "Validation Failed: 1: scrollId is missing;")
+        if body.get("scroll", params.get("scroll")) is not None:
+            self._keep_alive(body.get("scroll", params.get("scroll")))
+        if not self._is_token(given, "scroll"):
+            raise Failure(400, "illegal_argument_exception", "Cannot parse scroll id")
+        renew = body.get("scroll", params.get("scroll")) is not None
+        state = scrolls.get(given)
+        if state is None:
+            raise self._context_missing()
+        page = state["hits"][state["at"]:state["at"] + state["size"]]
+        state["at"] += state["size"]
+        state["done"] = not page
+        full = state["answer"]
+        out = {**({"_scroll_id": given} if renew else {}), **{k: v for k, v in full.items() if k not in ("hits", "aggregations")}}
+        out["hits"] = {**full["hits"], "hits": page}
+        return 200, out
+
+    def _pit_open(self, expression: str, params: dict) -> dict:
+        if params.get("keep_alive") is None:
+            raise Failure(400, "action_request_validation_exception", "Validation Failed: 1: keep alive not specified;")
+        self._keep_alive(params["keep_alive"])
+        ix, flt = self._target(expression, params)
+        token = self._token("pit")
+        self.__dict__.setdefault("pits", {})[token] = {"index": copy.deepcopy(ix), "filter": flt, "name": ix.name}
+        return {"pit_id": token, "_shards": {"total": 1, "successful": 1, "skipped": 0, "failed": 0},
+                "creation_time": int(time.time() * 1000)}
+
+    def _pit_search(self, body: dict, params: dict) -> dict:
+        pit = body["pit"]
+        token = pit.get("id") if isinstance(pit, dict) else None
+        if not self._is_token(token, "pit"):
+            raise Failure(400, "illegal_argument_exception", f"invalid id: [{token}]")
+        state = self.__dict__.setdefault("pits", {}).get(token)
+        if state is None:
+            raise self._context_missing(self.__dict__.get("pits_closed", {}).get(token))
+        if isinstance(pit, dict) and pit.get("keep_alive") is not None:
+            self._keep_alive(pit["keep_alive"])
+        rest = {k: v for k, v in body.items() if k != "pit"}
+        self._validate_query(rest.get("query"))
+        if state["filter"] is not None:
+            rest["query"] = {"bool": {"must": [rest.get("query") or {"match_all": {}}], "filter": [state["filter"]]}}
+        out = self._search(state["index"], rest, params)
+        return {"pit_id": token, **out}
+
+    def _pit_delete(self, method: str, parts: list, body: dict) -> tuple:
+        pits = self.__dict__.setdefault("pits", {})
+        closed = self.__dict__.setdefault("pits_closed", {})
+        if method == "GET" and parts[2:3] == ["_all"]:
+            return 200, {"pits": [{"pit_id": k, "creation_time": 0, "keep_alive": 60000} for k in pits]}
+        if method != "DELETE":
+            raise NotSimulated(f"{method} /{'/'.join(parts)} is not simulated")
+        ids = list(pits) if parts[2:3] == ["_all"] else body.get("pit_id") or []
+        ids = ids if isinstance(ids, list) else [ids]
+        for token in ids:
+            if not self._is_token(token, "pit"):
+                raise Failure(400, "illegal_argument_exception", f"invalid id: [{token}]")
+        out = []
+        for token in ids:
+            state = pits.pop(token, None)
+            if state is not None:
+                closed[token] = state["name"]
+            out.append({"successful": state is not None, "pit_id": token})
+        return 200, {"pits": out}
+
     def _default_fields(self, ix, spec: dict) -> list:
         listed = spec.get("fields") or ([spec["default_field"]] if spec.get("default_field") else ["*"])
         out = []
@@ -209,8 +340,118 @@ class More:
             return {"match_none": {}}
         return clauses[0] if len(clauses) == 1 else {"dis_max": {"queries": clauses}}
 
+    def _function_score(self, ix, spec: dict) -> dict:
+        """function_score with weight, field_value_factor and filters; decay, random and script functions are refused."""
+        from .engine import FIELDDATA, float32, parsing
+        single = [k for k in ("weight", "field_value_factor", "random_score", "script_score", "gauss", "exp", "linear")
+                  if k in spec]
+        if "functions" in spec and single:
+            raise parsing("failed to parse [function_score] query. [you can either define [functions] array or a single "
+                          f"function, not both. already found [functions] array, now encountering [{single[0]}].]")
+        modes = {"score_mode": ("multiply", "sum", "avg", "first", "max", "min"),
+                 "boost_mode": ("multiply", "replace", "sum", "avg", "max", "min")}
+        for key, allowed in modes.items():
+            if str(spec.get(key, "multiply")).lower() not in allowed:
+                where = "FunctionScoreQuery.ScoreMode" if key == "score_mode" else "CombineFunction"
+                raise Failure(400, "illegal_argument_exception", "No enum constant org.opensearch.common.lucene.search."
+                              f"function.{where}.{str(spec[key]).upper()}")
+        functions = spec.get("functions")
+        if functions is None:
+            functions = [{k: spec[k] for k in single}] if single else []
+        for f in functions:
+            for k in f:
+                if k in ("random_score", "script_score", "gauss", "exp", "linear"):
+                    raise NotSimulated(f"function_score function [{k}] is not simulated")
+            factor = f.get("field_value_factor")
+            if factor is not None:
+                mapped = ix.field(factor.get("field"))
+                if mapped is None and factor.get("missing") is None:
+                    why = f"Unable to find a field mapper for field [{factor.get('field')}]. No 'missing' value defined."
+                    fail = Failure(400, "exception", why)
+                    inner = {"type": "exception", "reason": why}
+                    fail.body = lambda index=None, inner=inner, why=why: {"error": {
+                        "root_cause": [inner], "type": "search_phase_execution_exception", "reason": "all shards failed",
+                        "phase": "query", "grouped": True, "failed_shards": [{
+                            "shard": 0, "index": ix.name, "node": "simulatedNode0000000000", "reason": {
+                                "type": "query_shard_exception", "reason": "failed to create query: " + why,
+                                "index": ix.name, "index_uuid": ix.uuid, "caused_by": inner}}],
+                        "caused_by": inner}, "status": 400}
+                    raise fail
+                if mapped is not None and mapped.get("type") == "text":
+                    why = FIELDDATA.format(factor["field"])
+                    raise Failure(400, "query_shard_exception", "failed to create query: " + why, in_search=True,
+                                  cause={"type": "illegal_argument_exception", "reason": why})
+        base = self._query(ix, spec.get("query") or {"match_all": {}})
+        filters = [None if f.get("filter") is None else self._query(ix, f["filter"]) for f in functions]
+        score_mode = str(spec.get("score_mode", "multiply")).lower()
+        boost_mode = str(spec.get("boost_mode", "multiply")).lower()
+
+        def value(f: dict, doc: dict) -> float:
+            out = 1.0
+            factor = f.get("field_value_factor")
+            if factor is not None:
+                found = [v for v in doc["fields"].get(factor["field"]) or [] if isinstance(v, (int, float))]
+                if found:
+                    raw = float(found[0])
+                elif factor.get("missing") is not None:
+                    raw = float(factor["missing"])
+                else:
+                    why = {"type": "exception", "reason": f"Missing value for field [{factor['field']}]"}
+                    fail = Failure(500, "exception", why["reason"])
+                    fail.body = lambda index=None: {"error": {
+                        "root_cause": [why], "type": "search_phase_execution_exception", "reason": "all shards failed",
+                        "phase": "query", "grouped": True, "failed_shards": [{
+                            "shard": 0, "index": ix.name, "node": "simulatedNode0000000000", "reason": why}]}, "status": 500}
+                    raise fail
+                x = raw * float(factor.get("factor", 1))
+                how = str(factor.get("modifier", "none")).lower()
+                try:
+                    out = {"none": lambda: x, "log": lambda: math.log10(x), "log1p": lambda: math.log10(x + 1),
+                           "log2p": lambda: math.log10(x + 2), "ln": lambda: math.log(x), "ln1p": lambda: math.log1p(x),
+                           "ln2p": lambda: math.log(x + 2), "square": lambda: x * x, "sqrt": lambda: math.sqrt(x),
+                           "reciprocal": lambda: 1.0 / x}[how]()
+                except ZeroDivisionError:
+                    out = float("inf")
+                except ValueError:
+                    out = float("-inf") if x == 0 else float("nan")
+                except KeyError:
+                    raise Failure(400, "illegal_argument_exception", "No enum constant org.opensearch.common.lucene.search."
+                                  f"function.FieldValueFactorFunction.Modifier.{how.upper()}") from None
+                if out < 0 or out != out:
+                    shown = "-Infinity" if out == float("-inf") else "NaN" if out != out else repr(out)
+                    hint = f"; consider using {how}1p or {how}2p instead of {how} to avoid negative scores" \
+                        if how in ("ln", "log") else ""
+                    raise Failure(400, "illegal_argument_exception", "field value function must not produce negative scores, "
+                                  f"but got: [{shown}] for field value: [{raw}]{hint}", in_search=True)
+                out = min(out, 3.4028234663852886e38)
+            return out
+
+        out = {}
+        for i, score in base.items():
+            doc = ix.docs[i]
+            got = [(value(f, doc), float(f.get("weight", 1.0))) for f, allowed in zip(functions, filters)
+                   if allowed is None or i in allowed]
+            if not got:
+                factor = 1.0
+            elif score_mode == "first":
+                factor = got[0][0] * got[0][1]
+            elif score_mode == "avg":
+                factor = sum(v * w for v, w in got) / sum(w for _, w in got)
+            else:
+                each = [v * w for v, w in got]
+                factor = {"sum": sum, "max": max, "min": min, "multiply": math.prod}[score_mode](each)
+            factor = min(float32(factor) if factor < 3.4e38 else factor, float(spec.get("max_boost", 3.4028234663852886e38)))
+            total = {"multiply": score * factor, "replace": factor, "sum": score + factor, "avg": (score + factor) / 2,
+                     "max": max(score, factor), "min": min(score, factor)}[boost_mode]
+            total = min(total * float(spec.get("boost", 1.0)), 3.4028234663852886e38)
+            if spec.get("min_score") is None or total >= spec["min_score"]:
+                out[i] = float32(total)
+        return out
+
     def _query_more(self, ix, name: str, spec) -> Optional[dict]:
-        from .engine import Failure, bad, float32, parsing, tokens
+        from .engine import Failure, bad, float32, parsing
+        if name == "function_score":
+            return self._function_score(ix, spec)
         if name in ("query_string", "simple_query_string"):
             text = spec if isinstance(spec, str) else spec.get("query", "")
             spec = {} if isinstance(spec, str) else spec
@@ -235,7 +476,8 @@ class More:
         if name in ("match_phrase_prefix", "match_bool_prefix"):
             field, value = self._one_field(name, spec)
             options = value if isinstance(value, dict) else {"query": value}
-            words = tokens(str(options.get("query", "")))
+            words = [w for w in ix.terms(ix.field(field) or {}, str(options.get("query", "")), True, options.get("analyzer"))
+                     if w != "\x00"]
             if not words or (ix.field(field) or {}).get("type") != "text":
                 return {}
             head, last = words[:-1], words[-1]
@@ -293,6 +535,8 @@ class More:
             for key, s in scores.items():
                 grouped.setdefault(owner[key], []).append(s)
             fold = {"avg": lambda x: sum(x) / len(x), "sum": sum, "max": max, "min": min, "none": lambda x: 0.0}[mode]
+            if spec.get("inner_hits") is not None:
+                self._inner_hits(ix, path, spec["inner_hits"], view, owner, scores)
             return {i: float32(fold(grouped[i])) for i in ix.docs if i in grouped}
         if name == "terms_set":
             (field, options), = spec.items()
@@ -312,6 +556,47 @@ class More:
         del parsing
         return None
 
+    def _inner_hits(self, ix, path: str, opt: dict, view, owner: dict, scores: dict):
+        """Keep, for every parent, the nested objects that matched: the search adds them to its hits."""
+        from .engine import Index
+        per: dict = {}
+        for key in scores:
+            per.setdefault(owner[key], []).append(key)
+        source = opt.get("_source")
+        if isinstance(source, (list, str)):
+            source = {"includes": source if isinstance(source, list) else [source]}
+        if isinstance(source, dict):
+            source = {k: [p[len(path) + 1:] if p.startswith(path + ".") else p for p in ([v] if isinstance(v, str) else v)]
+                      for k, v in source.items()}
+        store = self.__dict__.setdefault("_inner", {})
+        for parent, keys in per.items():
+            small = Index("", {})
+            small.properties, small.analysis = view.properties, getattr(view, "analysis", {})
+            small.docs = {k: view.docs[k] for k in keys}
+            body = {"size": opt.get("size", 3), "from": opt.get("from", 0)}
+            if opt.get("sort") is not None:
+                body["sort"] = opt["sort"]
+            if source is not None:
+                body["_source"] = source
+            found = self._search(small, body, {})["hits"]
+            by_offset = {view.docs[k]["offset"]: k for k in keys}
+            hits = []
+            for hit, key in zip(found["hits"], self._last_page):
+                row = {"_index": hit["_index"], "_id": hit["_id"], "_nested": {"field": path, "offset": view.docs[key]["offset"]},
+                       "_score": scores[key] if opt.get("sort") is None else None}
+                row.update({k: v for k, v in hit.items() if k not in ("_index", "_id", "_score")})
+                hits.append(row)
+            if opt.get("sort") is None:
+                order = sorted(by_offset.values(), key=lambda k: (-scores[k], view.docs[k]["offset"]))
+                start = opt.get("from", 0)
+                page = order[start:start + opt.get("size", 3)]
+                hits = [{"_index": view.docs[k]["_index"], "_id": view.docs[k]["_id"],
+                         "_nested": {"field": path, "offset": view.docs[k]["offset"]}, "_score": scores[k],
+                         **({} if source is False else {"_source": self._source(view.docs[k]["source"], source)})} for k in page]
+            store.setdefault(parent, {})[opt.get("name", path)] = {"hits": {
+                "total": {"value": len(keys), "relation": "eq"},
+                "max_score": max(scores[k] for k in keys) if opt.get("sort") is None else None, "hits": hits}}
+
     def _nested_view(self, ix, path: str, ids: list) -> tuple:
         """The objects of a nested field as documents of their own: (index of them, {their key: parent id})."""
         from .engine import Index
@@ -320,7 +605,13 @@ class More:
         for i in ids:
             for n, fields in enumerate((ix.docs[i].get("nested") or {}).get(path) or []):
                 key = f"{i}\x00{path}\x00{n}"
-                view.docs[key] = {"source": {}, "fields": fields, "version": 1, "seq": 0, "order": 0}
+                found = ix.docs[i]["source"]
+                for part in path.split("."):
+                    found = found.get(part) if isinstance(found, dict) else None
+                found = found if isinstance(found, list) else [found]
+                view.docs[key] = {"source": found[n] if n < len(found) and isinstance(found[n], dict) else {},
+                                  "fields": fields, "version": 1, "seq": 0, "order": 0, "_id": ix.docs[i].get("_id", i),
+                                  "_index": ix.docs[i].get("_index", ix.name), "offset": n}
                 owner[key] = i
         return view, owner
 
@@ -384,6 +675,7 @@ class More:
                                      f"[{opt['calendar_interval']}] could not be parsed as a calendar interval."})
             return True
         return kind in ("percentiles", "extended_stats", "top_hits", "global", "date_range", "filters", "nested", "bucket_sort",
+                        "reverse_nested", "percentile_ranks",
                         "sum_bucket", "avg_bucket", "max_bucket", "min_bucket", "composite")
 
     def _agg_more(self, ix, name: str, kind: str, opt, sub, ids: list, bucket) -> Optional[dict]:
@@ -402,10 +694,21 @@ class More:
                     body[key] = opt[key]
             return {"hits": self._search(ix, body, {})["hits"]}
         if kind == "nested":
-            view, _ = self._nested_view(ix, opt.get("path"), ids)
+            view, owner = self._nested_view(ix, opt.get("path"), ids)
+            view.parent = (ix, owner)
             row = {"doc_count": len(view.docs)}
             if sub:
                 row.update(self._aggs(view, sub, list(view.docs)))
+            return row
+        if kind == "reverse_nested":
+            if getattr(ix, "parent", None) is None:
+                raise Failure(400, "search_phase_execution_exception", f"Reverse nested aggregation [{name}] can only be used "
+                              "inside a [nested] aggregation")
+            parent, owner = ix.parent
+            back = list(dict.fromkeys(owner[i] for i in ids))
+            row = {"doc_count": len(back)}
+            if sub:
+                row.update(self._aggs(parent, sub, back))
             return row
         if kind == "composite":
             sources = opt.get("sources") or []
@@ -441,6 +744,30 @@ class More:
                 low = int(math.floor(at))
                 high = min(low + 1, len(numbers) - 1)
                 values[str(float(q))] = numbers[low] + (at - low) * (numbers[high] - numbers[low])
+            if opt.get("keyed") is False:
+                return {"values": [{"key": float(k), "value": v} for k, v in values.items()]}
+            return {"values": values}
+        if kind == "percentile_ranks":
+            def rank(x: float):
+                """The share of values below x, as a t-digest of single values interpolates it."""
+                n = len(numbers)
+                if not n:
+                    return None
+                if n == 1:
+                    return 0.0 if x < numbers[0] else 100.0
+                left = right = (numbers[1] - numbers[0]) / 2
+                for at in range(n):
+                    if at:
+                        left = right
+                        right = (numbers[at + 1] - numbers[at]) / 2 if at + 1 < n else left
+                    low, high = numbers[at] - left, numbers[at] + right
+                    if x < high:
+                        part = (x - low) / (high - low) if high > low else 0.5
+                        return max(0.0, (at + part) / n * 100)
+                return 100.0
+            values = {str(float(v)): rank(float(v)) for v in opt.get("values") or []}
+            if opt.get("keyed") is False:
+                return {"values": [{"key": float(k), "value": v} for k, v in values.items()]}
             return {"values": values}
         if kind == "extended_stats":
             n = len(numbers)
