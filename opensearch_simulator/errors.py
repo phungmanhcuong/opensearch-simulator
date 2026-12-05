@@ -15,7 +15,7 @@ class Failure(Exception):
         self.status, self.kind, self.reason, self.cause, self.extra = status, kind, reason, cause, extra
         self.shard = in_search          # raised while a shard ran a search: wrapped as "all shards failed"
 
-    def body(self, index: Optional["Index"] = None) -> dict:
+    def body(self, index=None) -> dict:
         root = {"type": self.kind, "reason": self.reason, **self.extra}
         if self.shard and index is not None:
             inner = {**root, **({"caused_by": self.cause} if self.cause else {})}
