@@ -45,6 +45,7 @@ METHODS = {"_search": "GET, POST", "_count": "GET, POST", "_update": "POST", "_d
            "_update_by_query": "POST", "_mapping": "GET, POST, PUT", "_mget": "GET, POST", "_bulk": "POST, PUT",
            "_refresh": "GET, POST", "_doc": "GET, HEAD, POST, DELETE, PUT", "_create": "POST, PUT",
            "_source": "GET, HEAD"}
+ALIKE = {"wildcard": "keyword", "match_only_text": "text", "unsigned_long": "long"}
 TYPES = {"text", "keyword", "long", "integer", "short", "byte", "float", "double", "half_float", "scaled_float", "boolean",
          "date", "object", "nested"}
 
@@ -270,6 +271,8 @@ class Index:
             out = {}
             for k, v in sorted(props.items()):
                 v = {x: y for x, y in v.items() if not (x in ("index", "doc_values", "enabled") and y is True)}
+                if "_as" in v:
+                    v = {"type": v["_as"], **{x: y for x, y in v.items() if x not in ("type", "_as")}}
                 if "properties" in v:
                     v = {**{x: y for x, y in v.items() if x != "properties" and not (x == "type" and y == "object")},
                          "properties": ordered(v["properties"])}
@@ -321,7 +324,13 @@ class Index:
                     if isinstance(value, str) and not re.fullmatch(r"[+-]?\d+(\.\d+)?([eE][+-]?\d+)?", value.strip()):
                         raise ValueError(value)
                     number = value if isinstance(value, int) else int(float(value))
-                    if not -2 ** INTS[kind] <= number < 2 ** INTS[kind]:
+                    if spec.get("_as") == "unsigned_long":
+                        if not 0 <= number < 2 ** 64:
+                            raise Failure(400, "mapper_parsing_exception", f"failed to parse field [{path}] of type "
+                                          f"[unsigned_long] in document with id '{doc_id}'. Preview of field's value: "
+                                          f"'{value}'", cause={"type": "illegal_argument_exception",
+                                                               "reason": f"Value [{value}] is out of range for an unsigned long"})
+                    elif not -2 ** INTS[kind] <= number < 2 ** INTS[kind]:
                         raise OverflowError
                     sink["f"].setdefault(path, []).append(number)
                 elif kind in FLOATS:
@@ -1468,6 +1477,11 @@ class Engine(More):
     def _check_types(props: dict):
         for name, spec in props.items():
             kind = spec.get("type", "object" if "properties" in spec else None)
+            if kind in ALIKE:                                 # kept as the type it behaves like; shown as asked
+                spec["_as"], spec["type"] = kind, ALIKE[kind]
+                if kind == "wildcard":
+                    spec.setdefault("doc_values", False)
+                kind = spec["type"]
             if kind not in TYPES:
                 if kind in ("ip", "geo_point", "geo_shape", "binary", "completion", "integer_range", "alias",
                             "join", "knn_vector", "flat_object", "unsigned_long", "date_nanos", "token_count",
@@ -1799,6 +1813,8 @@ class Engine(More):
                 hits[doc_id] = (freq, length)
         if not hits:
             return {}
+        if (ix.field(field) or {}).get("_as") == "match_only_text":
+            return {doc_id: float32(boost) for doc_id in hits}
         count, avg = self._stats(ix, field)
         idf = math.log(1 + (count - len(hits) + 0.5) / (len(hits) + 0.5))
         out = {}
@@ -2008,6 +2024,8 @@ class Engine(More):
                     hits[i] = (freq, sum(len(v) - v.count(GAP) for v in d["fields"][field]))
             if not hits:
                 return {}
+            if spec.get("_as") == "match_only_text":
+                return {i: float32(boost) for i in hits}
             count, avg = self._stats(ix, field)
             idf = 0.0
             for w in (w for w in words if w != GAP):
@@ -2157,7 +2175,8 @@ class Engine(More):
         if kind == "text":
             raise bad(FIELDDATA.format(field), in_search=True)
         if spec.get("doc_values") is False:
-            raise bad(f"Can't load fielddata on [{field}] because fielddata is unsupported on fields of type [{kind}]. "
+            raise bad(f"Can't load fielddata on [{field}] because fielddata is unsupported on fields of type "
+                      f"[{spec.get('_as', kind)}]. "
                       "Use doc values instead.", in_search=True)
         values = [v for v in doc["fields"].get(field) or []]
         if not values:
@@ -2340,7 +2359,7 @@ class Engine(More):
                 raise bad(FIELDDATA.format(wanted_field), in_search=True)
             if mapped is not None and mapped.get("doc_values") is False:
                 raise bad(f"Can't load fielddata on [{wanted_field}] because fielddata is unsupported on fields of type "
-                          f"[{mapped['type']}]. Use doc values instead.", in_search=True)
+                          f"[{mapped.get('_as', mapped['type'])}]. Use doc values instead.", in_search=True)
         scored = plain or body.get("track_scores") or any(f == "_score" for f, _, _, _ in specs)
         keep_max = plain or body.get("track_scores") or (
             self.major >= (3, 0) and specs and specs[0][:2] == ("_score", "desc"))
@@ -2540,7 +2559,8 @@ class Engine(More):
         if spec["type"] == "text":
             raise bad(FIELDDATA.format(field), in_search=True)
         if spec.get("doc_values") is False:
-            raise bad(f"Can't load fielddata on [{field}] because fielddata is unsupported on fields of type [{spec['type']}]. "
+            raise bad(f"Can't load fielddata on [{field}] because fielddata is unsupported on fields of type "
+                      f"[{spec.get('_as', spec['type'])}]. "
                       "Use doc values instead.", in_search=True)
         out = []
         for i in ids:
