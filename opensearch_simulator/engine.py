@@ -114,7 +114,8 @@ def date_math(value, round_up: bool = False) -> int:
         base, ops = int(time.time() * 1000), text[3:]
     else:
         anchor, ops = text.split("||", 1)
-        base = parse_date(anchor)
+        base = parse_date(anchor + "-01" if re.fullmatch(r"\d{4}-\d{2}", anchor) else
+                          anchor + "-01-01" if re.fullmatch(r"\d{4}", anchor) else anchor)
     dt = datetime.datetime.fromtimestamp(base / 1000, tz=datetime.timezone.utc)
     for sign, amount, unit, rounding in re.findall(r"([+-])(\d+)([yMwdhHms])|/([yMwdhHms])", ops):
         if rounding:
@@ -1781,7 +1782,8 @@ class Engine(More):
             for w in words:
                 limit, merged = fuzziness(options["fuzziness"], w), {}
                 for candidate in seen:
-                    if edit_distance(w, candidate, limit) <= limit:
+                    if edit_distance(w, candidate, limit, options.get("fuzzy_transpositions", True) is not False,
+                                     int(options.get("prefix_length", 0))) <= limit:
                         for i, s in self._term_score(ix, field, candidate, True, boost).items():
                             merged[i] = max(merged.get(i, 0.0), s)
                 per.append(merged)
@@ -1979,7 +1981,9 @@ class Engine(More):
             matched = self._matching(ix, body.get("query"))
         finally:
             inner_hits, self._inner = self._inner, outer if outer is not None else {}
+        reached = False
         if body.get("terminate_after"):
+            reached = len(matched) > int(body["terminate_after"])
             matched = matched[:int(body["terminate_after"])]
         if body.get("post_filter") is not None:
             keep = self._query(ix, body["post_filter"])
@@ -2036,8 +2040,18 @@ class Engine(More):
         collapse = (body.get("collapse") or {}).get("field")
         if collapse:
             seen, kept = set(), []
-            for r in rows:                                    # the first document of each value, in sort order
+            for n, r in enumerate(rows):                      # the first document of each value, in sort order
                 found = ix.docs[r[0]]["fields"].get(collapse) or [None]
+                if len(found) > 1:
+                    why = {"type": "illegal_state_exception",
+                           "reason": f"failed to collapse {list(ix.docs).index(r[0])}, the collapse field must be single valued"}
+                    fail = Failure(500, why["type"], why["reason"])
+                    fail.body = lambda index=None: {"error": {
+                        "root_cause": [why], "type": "search_phase_execution_exception", "reason": "all shards failed",
+                        "phase": "query", "grouped": True, "failed_shards": [{
+                            "shard": 0, "index": ix.name, "node": "simulatedNode0000000000", "reason": why}],
+                        "caused_by": why}, "status": 500}
+                    raise fail
                 if found[0] not in seen:
                     seen.add(found[0])
                     kept.append(r)
@@ -2103,7 +2117,7 @@ class Engine(More):
         inner["hits"] = hits
         out = {"took": 1, "timed_out": False, "_shards": dict(SHARDS), "hits": inner}
         if body.get("terminate_after"):
-            out = {"took": 1, "timed_out": False, "terminated_early": True, "_shards": dict(SHARDS), "hits": inner}
+            out = {"took": 1, "timed_out": False, "terminated_early": reached, "_shards": dict(SHARDS), "hits": inner}
         if aggs:
             out["aggregations"] = self._aggs(ix, aggs, [i for i, _ in matched])
         return out

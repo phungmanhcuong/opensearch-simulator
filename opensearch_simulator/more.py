@@ -23,16 +23,16 @@ class ScriptError(Exception):
         self.kind = kind
 
 
-def edit_distance(a: str, b: str, limit: int) -> int:
-    """Levenshtein distance with transpositions, stopped above limit."""
-    if abs(len(a) - len(b)) > limit:
+def edit_distance(a: str, b: str, limit: int, transpositions: bool = True, prefix: int = 0) -> int:
+    """Levenshtein distance with transpositions, stopped above limit. The first prefix characters must be equal."""
+    if abs(len(a) - len(b)) > limit or a[:prefix] != b[:prefix]:
         return limit + 1
     prev2, prev = None, list(range(len(b) + 1))
     for i, ca in enumerate(a, 1):
         row = [i]
         for j, cb in enumerate(b, 1):
             cost = min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (ca != cb))
-            if prev2 is not None and i > 1 and j > 1 and ca == b[j - 2] and a[i - 2] == cb:
+            if transpositions and prev2 is not None and i > 1 and j > 1 and ca == b[j - 2] and a[i - 2] == cb:
                 cost = min(cost, prev2[j - 2] + 1)
             row.append(cost)
         prev2, prev = prev, row
@@ -85,7 +85,7 @@ def parse_query_string(text: str, simple: bool = False):
             return ("not", unary(field))
         if tok.startswith("-") and len(tok) > 1:
             tokens[at] = tok[1:]
-            return ("not", unary(field))
+            return ("neg" if simple else "not", unary(field))
         if tok.startswith("+") and len(tok) > 1:
             tokens[at] = tok[1:]
             return ("must", unary(field))
@@ -93,6 +93,8 @@ def parse_query_string(text: str, simple: bool = False):
             at += 1
             node = expression(field)
             if peek() != ")":
+                if simple:                                # simple_query_string never fails: a missing ) is ignored
+                    return node
                 raise ValueError("paren")
             at += 1
             return node
@@ -111,6 +113,43 @@ def parse_query_string(text: str, simple: bool = False):
         at += 1
         return leaf(tok, field)
 
+    def clauses(field=None):
+        """query_string: AND makes both sides required, OR makes them optional, + and - mark one clause; plain words
+        that follow each other are one text for the field's analyzer."""
+        nonlocal at
+        items, pending = [], None
+        while peek() is not None and peek() != ")":
+            tok = peek()
+            if tok in ("AND", "&&", "OR", "||"):
+                if not items or pending:
+                    raise ValueError(tok)
+                pending, at = ("and" if tok in ("AND", "&&") else "or"), at + 1
+                continue
+            first = tok
+            node = unary(field)
+            plain = node[0] == "term" and node[2] == first and node[1] == field
+            occur = "default"
+            if node[0] in ("not", "must"):
+                occur, node = node[0], node[1]
+            if pending == "and":
+                if items[-1][0] != "not":
+                    items[-1][0] = "must"
+                occur = "must" if occur == "default" else occur
+            elif pending == "or":
+                if items[-1][0] == "default":
+                    items[-1][0] = "should"
+                occur = "should" if occur == "default" else occur
+            elif plain and items and items[-1][2] and items[-1][0] == "default":
+                items[-1][1] = ("text", field, items[-1][1][2] + " " + node[2])
+                continue
+            items.append([occur, node, plain and pending is None])
+            pending = None
+        if pending or not items:
+            raise ValueError("operator")
+        if len(items) == 1 and items[0][0] == "default":
+            return items[0][1]
+        return ("bool", [(occur, node) for occur, node, _ in items])
+
     def conjunction(field=None):
         nonlocal at
         parts = [unary(field)]
@@ -121,6 +160,8 @@ def parse_query_string(text: str, simple: bool = False):
 
     def expression(field=None):
         nonlocal at
+        if not simple:
+            return clauses(field)
         parts, explicit = [conjunction(field)], False
         while peek() is not None and peek() != ")":
             if peek() in ("OR", "||") or (simple and peek() == "|"):
@@ -132,8 +173,12 @@ def parse_query_string(text: str, simple: bool = False):
     if simple:
         text = re.sub(r"\s*\|\s*", " | ", text)
         tokens = re.findall(r'"[^"]*"|\(|\)|\||[^\s()"|]+', text)
+    elif text.count('"') % 2:
+        raise ValueError("quote")
     node = expression()
     if at != len(tokens):
+        if simple:
+            return node
         raise ValueError("left over")
     return node
 
@@ -285,6 +330,17 @@ class More:
     def _qs_node(self, ix, node, fields: list, operator: str):
         from .engine import Failure
         kind = node[0]
+        if kind == "bool":
+            must, should, nots = [], [], []
+            for occur, child in node[1]:
+                built = self._qs_node(ix, child, fields, operator)
+                if occur == "default":
+                    occur = "must" if operator == "and" else "should"
+                {"must": must, "should": should, "not": nots}[occur].append(built)
+            return {"bool": {"must": must, "should": should, "must_not": nots,
+                             "minimum_should_match": 0 if must or not should else 1}}
+        if kind == "neg":
+            return {"bool": {"must_not": [self._qs_node(ix, node[1], fields, operator)]}}
         if kind in ("and", "or", "list"):
             joined = "and" if kind == "and" or (kind == "list" and operator == "and") else "or"
             parts = [self._qs_node(ix, n, fields, operator) for n in node[1]]
@@ -310,7 +366,7 @@ class More:
             if spec is None:
                 continue
             ftype = spec.get("type")
-            if ftype not in ("text", "keyword") and not node[1] and kind != "term":
+            if ftype not in ("text", "keyword") and not node[1] and kind not in ("term", "text"):
                 continue                                      # a default field of another type takes plain terms only
             if kind == "range":
                 clauses.append({"range": {f: dict(node[2])}})
@@ -320,6 +376,9 @@ class More:
                 clauses.append({"prefix": {f: node[2].lower() if ftype == "text" else node[2]}})
             elif kind == "wildcard":
                 clauses.append({"wildcard": {f: node[2].lower() if ftype == "text" else node[2]}})
+            elif kind == "text":
+                if ftype in ("text", "keyword"):
+                    clauses.append({"match": {f: {"query": node[2], "operator": operator}}})
             elif ftype in ("text", "keyword"):
                 clauses.append({"match": {f: node[2]}})
             elif ftype == "boolean":
@@ -478,19 +537,38 @@ class More:
             options = value if isinstance(value, dict) else {"query": value}
             words = [w for w in ix.terms(ix.field(field) or {}, str(options.get("query", "")), True, options.get("analyzer"))
                      if w != "\x00"]
-            if not words or (ix.field(field) or {}).get("type") != "text":
+            kind = (ix.field(field) or {}).get("type")
+            if name == "match_phrase_prefix" and kind is not None and kind != "text":
+                why = f"Can only use phrase prefix queries on text fields - not on [{field}] which is of type [{kind}]"
+                raise Failure(400, "query_shard_exception", "failed to create query: " + why, in_search=True,
+                              cause={"type": "illegal_state_exception", "reason": why})
+            if not words or kind != "text":
                 return {}
             head, last = words[:-1], words[-1]
+            slop = int(options.get("slop", 0))
+            need = len(words) if str(options.get("operator", "or")).lower() == "and" else \
+                self._minimum(options.get("minimum_should_match"), len(words), 1)
             out = {}
             for i, d in ix.docs.items():
                 for v in d["fields"].get(field) or []:
                     if name == "match_bool_prefix":
-                        if any(w in v for w in head) or any(t.startswith(last) for t in v):
+                        found = sum(1 for w in head if w in v) + (1 if any(t.startswith(last) for t in v) else 0)
+                        if found >= need:
                             out[i] = 1.0
-                    else:
-                        for p in range(len(v) - len(words) + 1):
-                            if v[p:p + len(head)] == head and v[p + len(head)].startswith(last):
-                                out[i] = 1.0
+                        continue
+                    for p in range(len(v)):
+                        at, moved, ok = p, 0, True
+                        for n, w in enumerate(head + [last]):
+                            spots = [q for q in range(at, len(v))
+                                     if (v[q].startswith(last) if n == len(head) else v[q] == w)]
+                            if not spots or (n == 0 and spots[0] != p):
+                                ok = False
+                                break
+                            moved += spots[0] - at
+                            at = spots[0] + 1
+                        if ok and moved <= slop:
+                            out[i] = 1.0
+                            break
             return out
         if name == "fuzzy":
             field, value = self._one_field(name, spec)
@@ -500,14 +578,17 @@ class More:
             out = {}
             for i, d in ix.docs.items():
                 for v in d["fields"].get(field) or []:
-                    if any(edit_distance(term, t, limit) <= limit for t in (v if isinstance(v, list) else [str(v)])):
+                    if any(edit_distance(term, t, limit, options.get("transpositions", True) is not False,
+                                         int(options.get("prefix_length", 0))) <= limit
+                           for t in (v if isinstance(v, list) else [str(v)])):
                         out[i] = float32(options.get("boost", 1.0))
             return out
         if name == "regexp":
             field, value = self._one_field(name, spec)
             options = value if isinstance(value, dict) else {"value": value}
             try:
-                rx = re.compile(str(options.get("value")), re.S | (re.I if options.get("case_insensitive") else 0))
+                lucene = re.sub(r"(?<!\\)[\^$]", lambda found: "\\" + found.group(), str(options.get("value")))
+                rx = re.compile(lucene, re.S | (re.I if options.get("case_insensitive") else 0))
             except re.error:
                 raise bad(f"failed to parse regexp [{options.get('value')}]", in_search=True) from None
             out = {}
@@ -794,11 +875,11 @@ class More:
             raise bad(f"Field [{opt['field']}] of type [{spec.get('type')}] is not supported for aggregation [{kind}]",
                       in_search=True)
         if kind == "date_range":
-            from .engine import parse_date
             rows = []
             for r in opt.get("ranges") or []:
-                lo = parse_date(r["from"]) if r.get("from") is not None else None
-                hi = parse_date(r["to"]) if r.get("to") is not None else None
+                from .engine import date_math
+                lo = date_math(r["from"]) if r.get("from") is not None else None
+                hi = date_math(r["to"]) if r.get("to") is not None else None
                 inside = list(dict.fromkeys(i for i, v in pairs if (lo is None or v >= lo) and (hi is None or v < hi)))
                 head = {"key": r.get("key") or f"{'*' if lo is None else self._java_date(lo, opt.get('format'))}-"
                                                f"{'*' if hi is None else self._java_date(hi, opt.get('format'))}"}
@@ -831,6 +912,8 @@ class More:
                     keys.append(at)
                     at = self._next_date(at, unit) if unit else at + step
             order = opt.get("order") or {"_key": "asc"}
+            if isinstance(order, list):
+                order = order[0] if order else {"_key": "asc"}
             (by, way), = order.items()
             if by == "_count":
                 keys.sort(key=lambda k: len(groups.get(k, [])), reverse=way == "desc")
