@@ -1067,7 +1067,12 @@ class More:
             (field, value), = list(spec.items())[:1]
             text = value.get("query", value.get("value")) if isinstance(value, dict) else value
             kind = (ix.field(field) or {}).get("type")
-            if name in ("prefix", "wildcard", "match_phrase_prefix", "match_bool_prefix"):
+            if name == "wildcard":                        # the indexed terms the pattern matches
+                rx = re.compile("".join(".*" if c == "*" else "." if c == "?" else re.escape(c) for c in str(text)), re.S)
+                seen = {tok for d in ix.docs.values() for v in d["fields"].get(field) or []
+                        for tok in (v if isinstance(v, list) else [v]) if isinstance(tok, str)}
+                out.setdefault(field, set()).update(tok for tok in seen if rx.fullmatch(tok))
+            elif name in ("prefix", "match_phrase_prefix", "match_bool_prefix"):
                 words = tokens(str(text)) if kind == "text" else [str(text)]
                 out.setdefault(field, set()).update(words[:-1])
                 out.setdefault(field + "\x00prefix", set()).add(words[-1].rstrip("*") if words else "")

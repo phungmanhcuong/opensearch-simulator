@@ -270,9 +270,14 @@ class Index:
         def ordered(props):
             out = {}
             for k, v in sorted(props.items()):
-                v = {x: y for x, y in v.items() if not (x in ("index", "doc_values", "enabled") and y is True)}
+                v = {x: y for x, y in v.items() if not (x in ("index", "doc_values", "enabled") and y is True
+                                                        and v.get("_as") != "wildcard")}
                 if "_as" in v:
-                    v = {"type": v["_as"], **{x: y for x, y in v.items() if x not in ("type", "_as")}}
+                    v = {"type": v["_as"], **{x: y for x, y in v.items() if x not in ("type", "_as", "_dv_default")}}
+                    if v["type"] == "wildcard" and getattr(self, "major", (3, 10)) < (2, 19):
+                        v.pop("doc_values", None)              # 2.18 shows no doc_values for a wildcard field
+                    elif v["type"] == "wildcard" and v.get("doc_values") is True:
+                        v["doc_values"] = True
                 if "properties" in v:
                     v = {**{x: y for x, y in v.items() if x != "properties" and not (x == "type" and y == "object")},
                          "properties": ordered(v["properties"])}
@@ -1313,7 +1318,7 @@ class Engine(More):
             if method == "GET":
                 return 200, {name: {"mappings": ix.mapping()}}
             if method in ("PUT", "POST"):
-                self._check_types((body or {}).get("properties") or {})
+                self._check_types((body or {}).get("properties") or {}, self.major)
                 self._merge_mapping(ix, (body or {}).get("properties") or {})
                 return 200, {"acknowledged": True}
         if api == "_bulk":
@@ -1426,7 +1431,7 @@ class Engine(More):
         for key, value in given.items():
             if key != "properties":
                 mappings[key] = value
-        self._check_types(mappings.get("properties") or {})
+        self._check_types(mappings.get("properties") or {}, self.major)
         self._check_version_mapping(mappings.get("properties") or {})
         for source in (body.get("settings") or {},):
             flat = source.get("index", source) if isinstance(source, dict) else {}
@@ -1451,6 +1456,7 @@ class Engine(More):
         analysis.check_settings(defs)
         analysis.check_mapping(mappings.get("properties") or {}, defs)
         ix = Index(name, mappings)
+        ix.major = self.major
         ix.analysis = defs
         self.indexes[name] = ix
         for source in (template.get("settings") or {}, body.get("settings") or {}):
@@ -1474,13 +1480,13 @@ class Engine(More):
             self._check_version_mapping(spec.get("properties") or {})
 
     @staticmethod
-    def _check_types(props: dict):
+    def _check_types(props: dict, major: tuple = (3, 10)):
         for name, spec in props.items():
             kind = spec.get("type", "object" if "properties" in spec else None)
             if kind in ALIKE:                                 # kept as the type it behaves like; shown as asked
                 spec["_as"], spec["type"] = kind, ALIKE[kind]
-                if kind == "wildcard":
-                    spec.setdefault("doc_values", False)
+                if kind == "wildcard" and "doc_values" not in spec:
+                    spec["doc_values"] = major >= (3, 4)  # wildcard's default doc_values: true from 3.4
                 kind = spec["type"]
             if kind not in TYPES:
                 if kind in ("ip", "geo_point", "geo_shape", "binary", "completion", "integer_range", "alias",
@@ -1492,8 +1498,8 @@ class Engine(More):
                 raise Failure(400, "mapper_parsing_exception", f"No handler for type [{kind}] declared on field [{name}]")
             if "coerce" in spec and kind not in INTS and kind not in FLOATS:
                 raise mapping_failure(f"unknown parameter [coerce] on mapper [{name}] of type [{kind}]")
-            Engine._check_types(spec.get("properties") or {})
-            Engine._check_types(spec.get("fields") or {})
+            Engine._check_types(spec.get("properties") or {}, major)
+            Engine._check_types(spec.get("fields") or {}, major)
 
     @staticmethod
     def _merge_mapping(ix: Index, new: dict, props: Optional[dict] = None, prefix: str = "", lenient: bool = False):
