@@ -140,6 +140,47 @@ def norm_length(n: int) -> int:
     return 24 + (bits if shift == -1 else (bits | 0x08) << shift)
 
 
+def date_math(value, round_up: bool = False) -> int:
+    """A date with date math: "2024-01-15||+1d/M", "now-7d/d". Rounding goes to the end of the unit for > and <=."""
+    text = str(value)
+    if not isinstance(value, str) or ("||" not in text and not text.startswith("now")):
+        return parse_date(value)
+    if text.startswith("now"):
+        base, ops = int(time.time() * 1000), text[3:]
+    else:
+        anchor, ops = text.split("||", 1)
+        base = parse_date(anchor)
+    dt = datetime.datetime.fromtimestamp(base / 1000, tz=datetime.timezone.utc)
+    for sign, amount, unit, rounding in re.findall(r"([+-])(\d+)([yMwdhHms])|/([yMwdhHms])", ops):
+        if rounding:
+            floor = {"y": dt.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0),
+                     "M": dt.replace(day=1, hour=0, minute=0, second=0, microsecond=0),
+                     "w": (dt - datetime.timedelta(days=dt.weekday())).replace(hour=0, minute=0, second=0, microsecond=0),
+                     "d": dt.replace(hour=0, minute=0, second=0, microsecond=0),
+                     "h": dt.replace(minute=0, second=0, microsecond=0), "H": dt.replace(minute=0, second=0, microsecond=0),
+                     "m": dt.replace(second=0, microsecond=0), "s": dt.replace(microsecond=0)}[rounding]
+            if round_up:
+                if rounding in ("y", "M"):
+                    months = floor.year * 12 + floor.month - 1 + (12 if rounding == "y" else 1)
+                    floor = floor.replace(year=months // 12, month=months % 12 + 1)
+                else:
+                    floor += {"w": datetime.timedelta(weeks=1), "d": datetime.timedelta(days=1), "h": datetime.timedelta(hours=1),
+                              "H": datetime.timedelta(hours=1), "m": datetime.timedelta(minutes=1), "s": datetime.timedelta(seconds=1)}[rounding]
+                floor -= datetime.timedelta(milliseconds=1)
+            dt = floor
+            continue
+        n = int(amount) * (1 if sign == "+" else -1)
+        if unit in ("y", "M"):
+            months = dt.year * 12 + dt.month - 1 + n * (12 if unit == "y" else 1)
+            year, month = months // 12, months % 12 + 1
+            last = [31, 29 if year % 4 == 0 and (year % 100 != 0 or year % 400 == 0) else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
+            dt = dt.replace(year=year, month=month, day=min(dt.day, last))
+        else:
+            dt += {"w": datetime.timedelta(weeks=n), "d": datetime.timedelta(days=n), "h": datetime.timedelta(hours=n),
+                   "H": datetime.timedelta(hours=n), "m": datetime.timedelta(minutes=n), "s": datetime.timedelta(seconds=n)}[unit]
+    return int(dt.timestamp() * 1000)
+
+
 def parse_date(value) -> int:
     """Milliseconds since the epoch for a strict_date_optional_time string or an epoch_millis number."""
     if isinstance(value, bool):
@@ -267,7 +308,11 @@ class Index:
                     if isinstance(value, bool):
                         raise ValueError("bool")
                     if spec.get("coerce") is False and (isinstance(value, str) or (isinstance(value, float) and value != int(value))):
-                        raise ValueError(value)
+                        why = "Integer value passed as String" if isinstance(value, str) else \
+                            f"{value} cannot be converted to {kind.capitalize()} without data loss"
+                        raise Failure(400, "mapper_parsing_exception", f"failed to parse field [{path}] of type [{kind}] in "
+                                      f"document with id '{doc_id}'. Preview of field's value: '{value}'",
+                                      cause={"type": "illegal_argument_exception", "reason": why})
                     if isinstance(value, str) and not re.fullmatch(r"[+-]?\d+(\.\d+)?([eE][+-]?\d+)?", value.strip()):
                         raise ValueError(value)
                     number = value if isinstance(value, int) else int(float(value))
@@ -294,6 +339,8 @@ class Index:
                     sink["f"].setdefault(path, []).append(parse_date(value))
                 else:
                     raise NotSimulated(f"field type {kind!r} is not simulated")
+            except Failure:
+                raise
             except (ValueError, OverflowError, TypeError):
                 shown = str(value).lower() if isinstance(value, bool) else str(value)
                 if kind == "date":
@@ -362,8 +409,10 @@ class Index:
                             spec = {"properties": {}}
                             props[key] = spec
                         if "properties" not in spec:
-                            raise Failure(400, "mapper_parsing_exception", f"object mapping for [{path}] tried to parse "
-                                          "field [" + key + "] as object, but found a concrete value")
+                            shown = "{" + ", ".join(f"{a}={b}" for a, b in v.items()) + "}"
+                            raise Failure(400, "mapper_parsing_exception", f"failed to parse field [{path}] of type "
+                                          f"[{spec.get('type')}] in document with id '{doc_id}'. Preview of field's value: '{shown}'",
+                                          cause={"type": "illegal_state_exception", "reason": "Can't get text on a START_OBJECT at 1:1"})
                         walk(v, spec["properties"], path + ".", spec.get("dynamic", dynamic))
                         continue
                     if spec is None:
@@ -410,7 +459,7 @@ class Engine(More):
             body = body.decode()
         index = None
         try:
-            if isinstance(body, str) and not (parts and parts[-1] == "_bulk"):
+            if isinstance(body, str) and not (parts and parts[-1] in ("_bulk", "_msearch")):
                 try:
                     body = json.loads(body) if body.strip() else None
                 except ValueError:
@@ -518,7 +567,45 @@ class Engine(More):
                     merged.docs[f"{ix.name}\x00{doc_id}"] = {**doc, "_index": ix.name, "_id": doc_id}
         return merged, None
 
+    KNOWN_QUERIES = {"match_all", "match_none", "ids", "exists", "term", "terms", "match", "match_phrase", "multi_match",
+                     "prefix", "wildcard", "range", "constant_score", "bool", "query_string", "simple_query_string", "dis_max",
+                     "match_phrase_prefix", "match_bool_prefix", "fuzzy", "regexp", "nested", "terms_set"}
+
+    def _validate_query(self, q):
+        """What the node refuses while it reads the request, before it looks at any index."""
+        if not isinstance(q, dict) or len(q) != 1:
+            return
+        (name, spec), = q.items()
+        if name not in self.KNOWN_QUERIES:
+            if name in ("function_score", "script", "script_score", "more_like_this", "geo_distance", "geo_bounding_box",
+                        "has_child", "has_parent", "percolate", "knn", "neural", "span_term", "span_near", "boosting",
+                        "intervals", "combined_fields", "rank_feature", "distance_feature", "wrapper", "hybrid", "geo_shape"):
+                raise NotSimulated(f"query [{name}] is not simulated")
+            raise Failure(400, "parsing_exception", f"unknown query [{name}]", line=1, col=1,
+                          cause={"type": "named_object_not_found_exception", "reason": f"[1:1] unknown field [{name}]"})
+        if name == "term" and isinstance(spec, dict):
+            if not spec:
+                raise bad("field name is null or empty")
+            value = next(iter(spec.values()))
+            if isinstance(value, dict):
+                extra = set(value) - {"value", "boost", "case_insensitive", "_name"}
+                if extra:
+                    raise parsing(f"[term] query does not support [{sorted(extra)[0]}]")
+        if name == "bool" and isinstance(spec, dict):
+            for key in ("must", "should", "filter", "must_not"):
+                v = spec.get(key) or []
+                for c in (v if isinstance(v, list) else [v]):
+                    self._validate_query(c)
+        elif name in ("constant_score",) and isinstance(spec, dict):
+            self._validate_query(spec.get("filter"))
+        elif name == "dis_max" and isinstance(spec, dict):
+            for c in spec.get("queries") or []:
+                self._validate_query(c)
+        elif name == "nested" and isinstance(spec, dict):
+            self._validate_query(spec.get("query"))
+
     def _run_search(self, expression: str, body: dict, params: dict) -> dict:
+        self._validate_query(body.get("query"))
         ix, flt = self._target(expression, params)
         if params.get("q") is not None:
             body = {**body, "query": {"query_string": {
@@ -701,6 +788,7 @@ class Engine(More):
         for head, search in zip(lines[::2], lines[1::2]):
             target = head.get("index") or default or "_all"
             target = ",".join(target) if isinstance(target, list) else target
+            self._validate_query((search or {}).get("query"))
             try:
                 responses.append({**self._run_search(target, search or {}, {}), "status": 200})
             except Failure as f:
@@ -779,6 +867,9 @@ class Engine(More):
             done = self._global(method, parts, params, body)
             if done is not None:
                 return done
+            if method == "PUT" and len(parts) == 1:
+                raise Failure(400, "invalid_index_name_exception", f"Invalid index name [{parts[0]}], must not start with "
+                              "'_', '-', or '+'", index=parts[0], index_uuid="_na_")
             raise NotSimulated(f"{method} /{'/'.join(parts)} is not simulated")
         name = parts[0]
         if len(parts) == 1:
@@ -1039,10 +1130,33 @@ class Engine(More):
         ix = self._auto(name)
         if doc_id is None:
             doc_id = base64.urlsafe_b64encode(os.urandom(15)).decode()
-        if create and doc_id in ix.docs:
+        kept = ix.properties
+        try:
+            ix.analyze(doc_id, body)                          # a body that cannot be indexed is refused first
+        finally:
+            ix.properties = kept
+        current = ix.docs.get(doc_id)
+        if create and current is not None:
             raise Failure(409, "version_conflict_engine_exception", f"[{doc_id}]: version conflict, document already "
                           f"exists (current version [{ix.docs[doc_id]['version']}])", index=name, shard="0", index_uuid=ix.uuid)
+        if params.get("if_seq_no") is not None:
+            have = current["seq"] if current else -2
+            if have != int(params["if_seq_no"]) or int(params.get("if_primary_term", 1)) != 1:
+                raise Failure(409, "version_conflict_engine_exception", f"[{doc_id}]: version conflict, required seqNo "
+                              f"[{params['if_seq_no']}], primary term [{params.get('if_primary_term', 1)}]. " + (
+                                  f"current document has seqNo [{have}] and primary term [1]" if current else
+                                  "but no document was found"), index=name, shard="0", index_uuid=ix.uuid)
+        forced = None
+        if params.get("version") is not None and params.get("version_type", "internal").startswith("external"):
+            forced, have = int(params["version"]), ix.versions.get(doc_id, 0)
+            gte = params["version_type"] == "external_gte"
+            if current is not None and (forced < have if gte else forced <= have):
+                raise Failure(409, "version_conflict_engine_exception", f"[{doc_id}]: version conflict, current version "
+                              f"[{have}] is higher " + ("than" if gte else "or equal to") + f" the one provided [{forced}]",
+                              index=name, shard="0", index_uuid=ix.uuid)
         out = self._store(ix, doc_id, body)
+        if forced is not None:
+            ix.versions[doc_id] = ix.docs[doc_id]["version"] = out["_version"] = forced
         return (201 if out["result"] == "created" else 200), self._refreshed(out, params)
 
     def _get(self, ix: Index, doc_id: str, params: dict) -> tuple:
@@ -1131,6 +1245,14 @@ class Engine(More):
             lines = [json.loads(line) for line in body.splitlines() if line.strip()]
         else:
             lines = list(body or [])
+        at = 0
+        while at < len(lines):                                # the action lines are read before anything is done
+            found = next(iter(lines[at]), None) if isinstance(lines[at], dict) else None
+            if found not in ("index", "create", "update", "delete"):
+                raise bad(f"Malformed action/metadata line [{at + 1}], expected one of [create, delete, index, update] "
+                          f"but found [{found}]" if found else
+                          f"Malformed action/metadata line [{at + 1}], expected FIELD_NAME but found [END_OBJECT]")
+            at += 1 if found == "delete" else 2
         items, errors, i = [], False, 0
         while i < len(lines):
             (action, meta), = lines[i].items()
@@ -1294,6 +1416,8 @@ class Engine(More):
         kind = spec["type"]
         if kind == "text":
             return self._term_score(ix, field, str(value), True, boost)
+        if kind == "keyword" and spec.get("index") is False:  # found through its doc values: every match scores the same
+            return {i: float32(boost) for i in self._term_score(ix, field, str(value), False, boost)}
         if kind == "keyword":
             return self._term_score(ix, field, str(value).lower() if isinstance(value, bool) else str(value), False, boost)
         if kind == "boolean":
@@ -1328,7 +1452,19 @@ class Engine(More):
                 idf += math.log(1 + (count - n + 0.5) / (n + 0.5))
             return {i: float32(boost * idf * (K1 + 1) * f / (f + K1 * (1 - B + B * norm_length(n) / avg)))
                     for i, (f, n) in hits.items()}
-        per = [self._term_score(ix, field, w, True, boost) for w in words]
+        if options.get("fuzziness") is not None:
+            from .more import edit_distance, fuzziness
+            seen = {tok for d in ix.docs.values() for v in d["fields"].get(field) or [] for tok in v}
+            per = []
+            for w in words:
+                limit, merged = fuzziness(options["fuzziness"], w), {}
+                for candidate in seen:
+                    if edit_distance(w, candidate, limit) <= limit:
+                        for i, s in self._term_score(ix, field, candidate, True, boost).items():
+                            merged[i] = max(merged.get(i, 0.0), s)
+                per.append(merged)
+        else:
+            per = [self._term_score(ix, field, w, True, boost) for w in words]
         need = len(per) if str(options.get("operator", "or")).lower() == "and" else \
             self._minimum(options.get("minimum_should_match"), len(per), 1)
         out = {}
@@ -1370,10 +1506,10 @@ class Engine(More):
             return {}
         kind = spec["type"]
 
-        def cast(v):
+        def cast(v, up=False):
             try:
                 if kind == "date":
-                    return parse_date(v)
+                    return date_math(v, up)
                 if kind in INTS or kind in FLOATS:
                     if isinstance(v, bool):
                         raise ValueError
@@ -1397,7 +1533,7 @@ class Engine(More):
             value = bounds[key]
             span = day_bounds(value) if kind == "date" else None
             if span is None:
-                return cast(value)
+                return cast(value, key in ("gt", "lte"))
             cast(value)
             return span[1] if key in ("gt", "lte") else span[0]       # "> a day" starts after it, "<= a day" includes it
 
@@ -1429,6 +1565,8 @@ class Engine(More):
         boost = spec.get("boost", 1.0)
         scoring = bool(must or should)
         empty = not (must or filt or should or nots)
+        if empty:
+            need = 0
         out = {}
         for i in ix.docs:
             if any(i not in m for m in must) or any(i not in f for f in filt) or any(i in n for n in nots):
@@ -1525,7 +1663,7 @@ class Engine(More):
             listed = [(i, s) for i, s in listed if s >= body["min_score"]]
         sort = body.get("sort")
         sort = [sort] if isinstance(sort, (str, dict)) else sort
-        specs = []
+        specs, unmapped = [], set()
         for s in sort or []:
             if isinstance(s, str):
                 specs.append((s, "desc" if s == "_score" else "asc", None))
@@ -1533,6 +1671,8 @@ class Engine(More):
                 (field, opt), = s.items()
                 opt = {"order": opt} if isinstance(opt, str) else opt
                 specs.append((field, opt.get("order", "desc" if field == "_score" else "asc"), opt.get("missing")))
+                if opt.get("unmapped_type") and ix.field(field) is None:
+                    unmapped.add(field)
         plain = not specs or (len(specs) == 1 and specs[0][:2] == ("_score", "desc"))
         rows = []
         for i, score in listed:
@@ -1545,6 +1685,8 @@ class Engine(More):
                     values.append(list(ix.docs).index(i))
                 elif field == "_id":
                     values.append(doc.get("_id", i))
+                elif field in unmapped:
+                    values.append(2 ** 63 - 1 if order == "asc" else -2 ** 63)
                 else:
                     values.append(self._sort_value(ix, doc, field, order, missing))
             rows.append((i, score, values))
@@ -1622,6 +1764,8 @@ class Engine(More):
         inner["max_score"] = (max((r[1] for r in rows), default=None) if keep_max and size and rows else None)
         inner["hits"] = hits
         out = {"took": 1, "timed_out": False, "_shards": dict(SHARDS), "hits": inner}
+        if body.get("terminate_after"):
+            out = {"took": 1, "timed_out": False, "terminated_early": True, "_shards": dict(SHARDS), "hits": inner}
         if aggs:
             out["aggregations"] = self._aggs(ix, aggs, [i for i, _ in matched])
         return out
@@ -1728,6 +1872,9 @@ class Engine(More):
             return []
         if spec["type"] == "text":
             raise bad(FIELDDATA.format(field), in_search=True)
+        if spec.get("doc_values") is False:
+            raise bad(f"Can't load fielddata on [{field}] because fielddata is unsupported on fields of type [{spec['type']}]. "
+                      "Use doc values instead.", in_search=True)
         out = []
         for i in ids:
             for v in ix.docs[i]["fields"].get(field) or []:
@@ -1805,9 +1952,9 @@ class Engine(More):
                 elif sub and by.split(".")[0] in sub:          # by a metric of the buckets
                     def metric(k, by=by):
                         got = self._aggs(ix, {by.split(".")[0]: sub[by.split(".")[0]]}, groups[k])[by.split(".")[0]]
-                        v = got.get(by.split(".")[1]) if "." in by else got.get("value")
-                        return (v is None, v if v is not None else 0)
-                    keys.sort(key=metric, reverse=way == "desc")
+                        return got.get(by.split(".")[1]) if "." in by else got.get("value")
+                    valued = sorted([k for k in keys if metric(k) is not None], key=metric, reverse=way == "desc")
+                    keys = valued + [k for k in keys if metric(k) is None]
                 elif way == "desc":
                     keys.reverse()
                 size = opt.get("size", 10)

@@ -45,7 +45,7 @@ def fuzziness(value, term: str) -> int:
 def parse_query_string(text: str, simple: bool = False):
     """A tree of ("and" | "or", [nodes]), ("not", node), ("term", field, text), ("phrase", field, text),
     ("prefix", field, text), ("range", field, {bounds}), ("exists", field)."""
-    tokens = re.findall(r'"[^"]*"|\(|\)|\[[^\]]*\]|\{[^}]*\}|&&|\|\||[^\s()"]+', text)
+    tokens = re.findall(r'[\w.*]+:\[[^\]]*\]|[\w.*]+:\{[^}]*\}|"[^"]*"|\(|\)|\[[^\]]*\]|\{[^}]*\}|&&|\|\||[^\s()"]+', text)
     at = 0
 
     def peek():
@@ -94,7 +94,7 @@ def parse_query_string(text: str, simple: bool = False):
             return node
         if tok in (")", "AND", "OR", "&&", "||") and not simple:
             raise ValueError(tok)
-        m = re.fullmatch(r"([\w.*]+):(.*)", tok) if not simple else None
+        m = re.fullmatch(r"([\w.*]+):(.*)", tok, re.S) if not simple else None
         if m and not tok.startswith('"'):
             at += 1
             name, rest = m.group(1), m.group(2)
@@ -179,6 +179,8 @@ class More:
             if spec is None:
                 continue
             ftype = spec.get("type")
+            if ftype not in ("text", "keyword") and not node[1] and kind != "term":
+                continue                                      # a default field of another type takes plain terms only
             if kind == "range":
                 clauses.append({"range": {f: dict(node[2])}})
             elif kind == "phrase":
@@ -194,7 +196,10 @@ class More:
                     clauses.append({"term": {f: node[2] == "true"}})
             else:
                 try:
-                    if ftype != "date":
+                    if ftype == "date":
+                        if not re.match(r"\d{4}(-\d{2}){0,2}", node[2]) and not node[1]:
+                            continue
+                    else:
                         float(node[2])
                     clauses.append({"term": {f: node[2]}})
                 except ValueError:
@@ -276,10 +281,12 @@ class More:
                 if spec.get("ignore_unmapped"):
                     return {}
                 raise Failure(400, "query_shard_exception", f"failed to create query: [nested] failed to find nested object "
-                              f"under path [{path}]", in_search=True)
+                              f"under path [{path}]", in_search=True, cause={
+                                  "type": "illegal_state_exception", "reason": f"[nested] failed to find nested object under path [{path}]"})
             if top.get("type") != "nested":
                 raise Failure(400, "query_shard_exception", f"failed to create query: [nested] nested object under path "
-                              f"[{path}] is not of nested type", in_search=True)
+                              f"[{path}] is not of nested type", in_search=True, cause={
+                                  "type": "illegal_state_exception", "reason": f"[nested] nested object under path [{path}] is not of nested type"})
             view, owner = self._nested_view(ix, path, list(ix.docs))
             scores = self._query(view, spec.get("query"))
             mode, grouped = spec.get("score_mode", "avg"), {}
@@ -372,7 +379,9 @@ class More:
             if not given:
                 raise bad("Invalid interval specified, must be non-null and non-empty")
             if opt.get("calendar_interval") is not None and opt["calendar_interval"] not in self.CALENDAR:
-                raise Failure(400, "x_content_parse_exception", "[1:1] [date_histogram] failed to parse field [calendar_interval]")
+                raise Failure(400, "x_content_parse_exception", "[1:1] [date_histogram] failed to parse field [calendar_interval]",
+                              cause={"type": "illegal_argument_exception", "reason": f"The supplied interval "
+                                     f"[{opt['calendar_interval']}] could not be parsed as a calendar interval."})
             return True
         return kind in ("percentiles", "extended_stats", "top_hits", "global", "date_range", "filters", "nested", "bucket_sort",
                         "sum_bucket", "avg_bucket", "max_bucket", "min_bucket", "composite")
