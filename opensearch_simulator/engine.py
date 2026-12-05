@@ -936,7 +936,9 @@ class Engine(More):
             except Failure as f:
                 if f.kind == "parsing_exception":
                     raise                                   # a body that cannot be parsed fails the whole request
-                responses.append({"error": f.body()["error"], "status": f.status})
+                # a shard-level search error names its shard, as in _search; other errors stay as they are
+                index = self.indexes[target] if getattr(f, "shard", False) and target in self.indexes else None
+                responses.append({"error": f.body(index)["error"], "status": f.status})
         return 200, {"took": 1, "responses": responses}
 
     def _reindex(self, body: dict, params: dict) -> tuple:
