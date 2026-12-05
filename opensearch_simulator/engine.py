@@ -451,8 +451,13 @@ class Index:
         return spec
 
 
+RELEASES = {"2.18": ("2.18.0", "9.12.0"), "2.19": ("2.19.8", "9.12.3"), "3.10": ("3.10.1", "10.6.0")}   # recorded
+
+
 class Engine(More):
-    def __init__(self):
+    def __init__(self, version: str = "3.10"):
+        self.version = version
+        self.major = tuple(int(x) for x in version.split("."))
         self.indexes: dict = {}
         self.aliases: dict = {}         # alias -> {index name: {"filter": ..., "is_write_index": ...}}
         self.templates: dict = {}       # name -> index template body
@@ -1028,8 +1033,10 @@ class Engine(More):
 
     def _route(self, method, parts, params, body, trailing) -> tuple:
         if not parts:
+            number, lucene = RELEASES[self.version]
             return 200, {"name": "opensearch-simulator", "cluster_name": "simulator", "version": {
-                "distribution": "opensearch", "number": "2.19.1"}, "tagline": "The OpenSearch Project: https://opensearch.org/"}
+                "distribution": "opensearch", "number": number, "lucene_version": lucene},
+                "tagline": "The OpenSearch Project: https://opensearch.org/"}
         if parts[0] == "_bulk":
             return self._bulk(None, params, body)
         if parts[0] == "_mget":

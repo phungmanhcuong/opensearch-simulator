@@ -15,8 +15,14 @@ class Simulator:
             requests.put(sim.url + "/books/_doc/1?refresh=true", json={"title": "Dune"})
     """
 
-    def __init__(self, port: int = 0):
-        self.engine = Engine()
+    VERSIONS = ("2.18", "2.19", "3.10")      # the OpenSearch versions simulated; the newest is the default
+
+    def __init__(self, port: int = 0, version: str = "3.10"):
+        version = ".".join(str(version).split(".")[:2])
+        if version not in self.VERSIONS:
+            raise ValueError(f"OpenSearch {version} is not simulated: choose one of {', '.join(self.VERSIONS)}")
+        self.version = version
+        self.engine = Engine(version)
         self.calls: list = []
         self._port, self._server, self._thread = port, None, None
         self._lock = threading.Lock()
