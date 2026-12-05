@@ -452,12 +452,18 @@ class Index:
 
 
 RELEASES = {"2.18": ("2.18.0", "9.12.0"), "2.19": ("2.19.8", "9.12.3"), "3.10": ("3.10.1", "10.6.0")}   # recorded
+CREATED = {"2.18": "136397827", "2.19": "136408627", "3.10": "137317927"}        # index.version.created, recorded
+# 405 "allowed:" lists: each version names the methods in its own order (recorded); the key is 2.19's order
+ALLOWED = {"POST, GET": {"2.18": "GET, POST"},
+           "HEAD, DELETE, PUT, GET": {"2.18": "DELETE, GET, HEAD, PUT", "3.10": "PUT, HEAD, GET, DELETE"},
+           "POST, PUT, GET": {"2.18": "GET, PUT, POST", "3.10": "PUT, POST, GET"}}
 
 
 class Engine(More):
     def __init__(self, version: str = "3.10"):
         self.version = version
         self.major = tuple(int(x) for x in version.split("."))
+        self._kp = K1 + 1 if self.major < (3, 0) else 1.0   # Lucene 10's BM25 has no (k1 + 1) factor
         self.indexes: dict = {}
         self.aliases: dict = {}         # alias -> {index name: {"filter": ..., "is_write_index": ...}}
         self.templates: dict = {}       # name -> index template body
@@ -518,7 +524,7 @@ class Engine(More):
         members = self.aliases.get(name)
         if members:
             if len(members) > 1:
-                raise bad(f"alias [{name}] has more than one index associated with it [{', '.join(sorted(members, reverse=True))}], "
+                raise bad(f"alias [{name}] has more than one index associated with it [{', '.join(sorted(members, reverse=self.major < (3, 0)))}], "
                           "can't execute a single index op")
             return self.indexes[next(iter(members))]
         raise self._missing(name)
@@ -876,7 +882,7 @@ class Engine(More):
     def _settings(self, ix: Index) -> dict:
         return {"replication": {"type": "DOCUMENT"}, "number_of_shards": "1", "provided_name": ix.name,
                 "creation_date": str(ix.created), "number_of_replicas": str(getattr(ix, "replicas", 1)), "uuid": ix.uuid,
-                "version": {"created": "136407927"}, **ix.settings, **({"analysis": self._texts(ix.analysis)} if ix.analysis else {})}
+                "version": {"created": CREATED[self.version]}, **ix.settings, **({"analysis": self._texts(ix.analysis)} if ix.analysis else {})}
 
     @staticmethod
     def _texts(value):
@@ -1236,8 +1242,8 @@ class Engine(More):
             raise self._method(method, parts, METHODS[api])
         raise NotSimulated(f"{method} /{'/'.join(parts)} is not simulated")
 
-    @staticmethod
-    def _method(method, parts, allowed, trailing=False) -> Failure:
+    def _method(self, method, parts, allowed, trailing=False) -> Failure:
+        allowed = ALLOWED.get(allowed, {}).get(self.version, allowed)
         f = Failure(405, "", "")
         uri = "/" + "/".join(parts) + ("/" if trailing else "")
         f.body = lambda index=None: {"error": f"Incorrect HTTP method for uri [{uri}] and method [{method}], allowed: "
@@ -1602,7 +1608,7 @@ class Engine(More):
         out = {}
         for doc_id, (freq, length) in hits.items():
             norm = K1 * (1 - B + B * (norm_length(length) if text else 1) / avg) if avg else K1
-            out[doc_id] = float32(boost * idf * (K1 + 1) * freq / (freq + norm))
+            out[doc_id] = float32(boost * idf * self._kp * freq / (freq + norm))
         return out
 
     @staticmethod
@@ -1646,10 +1652,11 @@ class Engine(More):
                     "match_phrase_prefix", "match_bool_prefix") and isinstance(spec, dict):
             for field in spec:
                 mapped = ix.field(field) if isinstance(field, str) and field != "boost" else None
+                old = self.major < (2, 19) and mapped is not None and mapped.get("type") == "keyword"
                 if mapped is not None and mapped.get("index") is False and (
-                        mapped.get("doc_values") is False or mapped.get("type") == "text"):
+                        mapped.get("doc_values") is False or mapped.get("type") == "text" or old):
                     why = f"Cannot search on field [{field}] since it is " + (
-                        "not indexed." if mapped.get("type") == "text" else
+                        "not indexed." if mapped.get("type") == "text" or old else
                         "both not indexed, and does not have doc_values enabled.")
                     raise Failure(400, "query_shard_exception", "failed to create query: " + why, in_search=True,
                                   cause={"type": "illegal_argument_exception", "reason": why})
@@ -1740,6 +1747,10 @@ class Engine(More):
         raise Failure(400, "parsing_exception", f"unknown query [{name}]", line=1, col=1,
                       cause={"type": "named_object_not_found_exception", "reason": f"[1:1] unknown field [{name}]"})
 
+    @classmethod
+    def _has_nested(cls, props: dict) -> bool:
+        return any(s.get("type") == "nested" or cls._has_nested(s.get("properties") or {}) for s in props.values())
+
     def _term(self, ix: Index, field: str, value, boost: float) -> dict:
         spec = ix.field(field)
         if spec is None:
@@ -1749,6 +1760,9 @@ class Engine(More):
             return self._term_score(ix, field, str(value), True, boost)
         if kind == "keyword" and spec.get("index") is False:  # found through its doc values: every match scores the same
             return {i: float32(boost) for i in self._term_score(ix, field, str(value), False, boost)}
+        if kind == "keyword" and self.major >= (3, 0):       # 3.x: a term on a keyword scores its boost
+            return {i: float32(boost) for i in self._term_score(
+                ix, field, str(value).lower() if isinstance(value, bool) else str(value), False, boost)}
         if kind == "keyword":
             return self._term_score(ix, field, str(value).lower() if isinstance(value, bool) else str(value), False, boost)
         if kind == "boolean":
@@ -1790,7 +1804,7 @@ class Engine(More):
             for w in (w for w in words if w != GAP):
                 n = sum(1 for d in ix.docs.values() if any(w in v for v in d["fields"].get(field) or []))
                 idf += math.log(1 + (count - n + 0.5) / (n + 0.5))
-            return {i: float32(boost * idf * (K1 + 1) * f / (f + K1 * (1 - B + B * norm_length(n) / avg)))
+            return {i: float32(boost * idf * self._kp * f / (f + K1 * (1 - B + B * norm_length(n) / avg)))
                     for i, (f, n) in hits.items()}
         if options.get("fuzziness") is not None:
             from .more import edit_distance, fuzziness
@@ -2059,6 +2073,10 @@ class Engine(More):
                         value = "Infinity" if value > 0 else "-Infinity"
                     values.append(value)
             rows.append((i, score, values))
+        if self.major >= (3, 0) and specs and specs[0][2] is None and specs[0][0] not in ("_score", "_doc", "_id") \
+                and (ix.field(specs[0][0]) or {}).get("type") not in (None, "keyword", "boolean", "text"):
+            first = specs[0][0]                     # 3.x skips documents without a value of the first numeric sort
+            rows = [r for r in rows if ix.docs[r[0]]["fields"].get(first)]
         if plain:
             rows.sort(key=lambda r: -r[1])
         else:
@@ -2166,6 +2184,15 @@ class Engine(More):
         out = {"took": 1, "timed_out": False, "_shards": dict(SHARDS), "hits": inner}
         if body.get("terminate_after"):
             out = {"took": 1, "timed_out": False, "terminated_early": reached, "_shards": dict(SHARDS), "hits": inner}
+        elif self.major >= (3, 0) and aggs and size == 0 and matched and body.get("post_filter") is None and \
+                not self._has_nested(ix.properties):          # 3.x: aggregations alone stop the hit collection
+            out = {"took": 1, "timed_out": False, "terminated_early": True, "_shards": dict(SHARDS), "hits": inner}
+        if self.major >= (3, 0) and isinstance(body.get("query"), dict) and list(body["query"]) == ["exists"] and \
+                "total" in inner:
+            field = (body["query"]["exists"] or {}).get("field")
+            if (ix.field(field) or {}).get("type") == "text":    # 3.x counts only documents with a token of the field
+                inner["total"]["value"] = sum(1 for i, _ in listed if any(
+                    len(v) - v.count(GAP) for v in ix.docs[i]["fields"].get(field) or []))
         if aggs:
             out["aggregations"] = self._aggs(ix, aggs, [i for i, _ in matched])
         return out

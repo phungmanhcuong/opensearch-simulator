@@ -77,8 +77,8 @@ with Simulator() as sim:                            # an HTTP server on a free l
 
 <!-- output: examples/quickstart.py -->
 ```text
-1 0.5235 Dune
-2 0.3902 Dune Messiah
+1 0.238 Dune
+2 0.1774 Dune Messiah
 [{'key': 'scifi', 'doc_count': 2}]
 ```
 

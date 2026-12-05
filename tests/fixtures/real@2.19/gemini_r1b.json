@@ -1,0 +1,6656 @@
+[
+ {
+  "name": "index_create_existing_and_delete_lifecycle",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "HEAD",
+    "path": "/${i1}",
+    "status": 404,
+    "response": null
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}",
+    "status": 200,
+    "response": null
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "resource_already_exists_exception",
+        "reason": "index [${i1}/<uuid>] already exists",
+        "index": "${i1}",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "resource_already_exists_exception",
+      "reason": "index [${i1}/<uuid>] already exists",
+      "index": "${i1}",
+      "index_uuid": "<index_uuid>"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "aliases": {},
+      "mappings": {
+       "properties": {
+        "name": {
+         "type": "keyword"
+        }
+       }
+      },
+      "settings": {
+       "index": {
+        "replication": {
+         "type": "DOCUMENT"
+        },
+        "number_of_shards": "1",
+        "provided_name": "<provided_name>",
+        "creation_date": "<creation_date>",
+        "number_of_replicas": "1",
+        "uuid": "<uuid>",
+        "version": {
+         "created": "136408627"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}",
+    "status": 404,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "index_not_found_exception",
+        "reason": "no such index [${i1}]",
+        "index": "${i1}",
+        "resource.id": "${i1}",
+        "resource.type": "index_or_alias",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "index_not_found_exception",
+      "reason": "no such index [${i1}]",
+      "index": "${i1}",
+      "resource.id": "${i1}",
+      "resource.type": "index_or_alias",
+      "index_uuid": "<index_uuid>"
+     },
+     "status": 404
+    }
+   }
+  ]
+ },
+ {
+  "name": "index_create_unknown_mapping_type",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "No handler for type [varchar] declared on field [x]"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "Failed to parse mapping [_doc]: No handler for type [varchar] declared on field [x]",
+      "caused_by": {
+       "type": "mapper_parsing_exception",
+       "reason": "No handler for type [varchar] declared on field [x]"
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}",
+    "status": 404,
+    "response": null
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_mapping",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "No handler for type [string] declared on field [y]"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "No handler for type [string] declared on field [y]"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "mappings": {}
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "dynamic_mapping_primitives_and_numeric_strings",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "mappings": {
+       "properties": {
+        "bool_str": {
+         "type": "text",
+         "fields": {
+          "keyword": {
+           "type": "keyword",
+           "ignore_above": 256
+          }
+         }
+        },
+        "bool_val": {
+         "type": "boolean"
+        },
+        "float_str": {
+         "type": "text",
+         "fields": {
+          "keyword": {
+           "type": "keyword",
+           "ignore_above": 256
+          }
+         }
+        },
+        "float_val": {
+         "type": "float"
+        },
+        "int_val": {
+         "type": "long"
+        },
+        "num_str": {
+         "type": "text",
+         "fields": {
+          "keyword": {
+           "type": "keyword",
+           "ignore_above": 256
+          }
+         }
+        },
+        "plain_str": {
+         "type": "text",
+         "fields": {
+          "keyword": {
+           "type": "keyword",
+           "ignore_above": 256
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 1,
+       "relation": "eq"
+      },
+      "max_score": 0.0,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "1",
+        "_score": 0.0,
+        "_source": {
+         "int_val": 42,
+         "float_val": 3.14,
+         "bool_val": true,
+         "num_str": "123",
+         "float_str": "4.56",
+         "bool_str": "true",
+         "plain_str": "hello world"
+        }
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "dynamic_mapping_date_string_detection",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "mappings": {
+       "properties": {
+        "iso_date": {
+         "type": "date"
+        },
+        "iso_dt": {
+         "type": "date"
+        },
+        "non_padded": {
+         "type": "text",
+         "fields": {
+          "keyword": {
+           "type": "keyword",
+           "ignore_above": 256
+          }
+         }
+        },
+        "slash_date": {
+         "type": "date",
+         "format": "yyyy/MM/dd HH:mm:ss||yyyy/MM/dd||epoch_millis",
+         "print_format": "yyyy/MM/dd HH:mm:ss"
+        },
+        "us_date": {
+         "type": "text",
+         "fields": {
+          "keyword": {
+           "type": "keyword",
+           "ignore_above": 256
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [iso_date] of type [date] in document with id '2'. Preview of field's value: 'not-a-date'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [iso_date] of type [date] in document with id '2'. Preview of field's value: 'not-a-date'",
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "failed to parse date field [not-a-date] with format [strict_date_optional_time||epoch_millis]",
+       "caused_by": {
+        "type": "date_time_parse_exception",
+        "reason": "Failed to parse with all enclosed parsers"
+       }
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 1,
+       "relation": "eq"
+      },
+      "max_score": 1.0,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "1",
+        "_score": 1.0,
+        "_source": {
+         "iso_date": "2024-05-15",
+         "iso_dt": "2024-05-15T10:30:00Z",
+         "slash_date": "2024/05/15",
+         "non_padded": "2024-5-1",
+         "us_date": "05/15/2024"
+        }
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "dynamic_mapping_nulls_and_empty_arrays",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "mappings": {
+       "properties": {
+        "d": {
+         "type": "long"
+        },
+        "e": {
+         "type": "text",
+         "fields": {
+          "keyword": {
+           "type": "keyword",
+           "ignore_above": 256
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_count",
+    "status": 200,
+    "response": {
+     "count": 0,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_count",
+    "status": 200,
+    "response": {
+     "count": 1,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "2",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 1,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "mappings": {
+       "properties": {
+        "a": {
+         "type": "text",
+         "fields": {
+          "keyword": {
+           "type": "keyword",
+           "ignore_above": 256
+          }
+         }
+        },
+        "b": {
+         "type": "float"
+        },
+        "c": {
+         "type": "boolean"
+        },
+        "d": {
+         "type": "long"
+        },
+        "e": {
+         "type": "text",
+         "fields": {
+          "keyword": {
+           "type": "keyword",
+           "ignore_above": 256
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "dynamic_mapping_nested_objects_and_object_arrays",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "mappings": {
+       "properties": {
+        "items": {
+         "properties": {
+          "qty": {
+           "type": "long"
+          },
+          "sku": {
+           "type": "text",
+           "fields": {
+            "keyword": {
+             "type": "keyword",
+             "ignore_above": 256
+            }
+           }
+          }
+         }
+        },
+        "user": {
+         "properties": {
+          "meta": {
+           "properties": {
+            "age": {
+             "type": "long"
+            }
+           }
+          },
+          "name": {
+           "type": "text",
+           "fields": {
+            "keyword": {
+             "type": "keyword",
+             "ignore_above": 256
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 1,
+       "relation": "eq"
+      },
+      "max_score": 0.0,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "1",
+        "_score": 0.0,
+        "_source": {
+         "user": {
+          "name": "Alice",
+          "meta": {
+           "age": 30
+          }
+         },
+         "items": [
+          {
+           "sku": "A1",
+           "qty": 2
+          },
+          {
+           "sku": "B2",
+           "qty": 5
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 1,
+       "relation": "eq"
+      },
+      "max_score": 1.0,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "1",
+        "_score": 1.0,
+        "_source": {
+         "user": {
+          "name": "Alice",
+          "meta": {
+           "age": 30
+          }
+         },
+         "items": [
+          {
+           "sku": "A1",
+           "qty": 2
+          },
+          {
+           "sku": "B2",
+           "qty": 5
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "dynamic_mapping_number_then_string_and_reverse",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "2",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 1,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3?refresh=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [num_first] of type [long] in document with id '3'. Preview of field's value: 'not_a_number'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [num_first] of type [long] in document with id '3'. Preview of field's value: 'not_a_number'",
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "For input string: \"not_a_number\""
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/2",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "2",
+     "_version": 1,
+     "_seq_no": 1,
+     "_primary_term": 1,
+     "found": true,
+     "_source": {
+      "num_first": "200",
+      "str_first": 999
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 1,
+       "relation": "eq"
+      },
+      "max_score": 1.0,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "2",
+        "_score": 1.0,
+        "_source": {
+         "num_first": "200",
+         "str_first": 999
+        }
+       }
+      ]
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 1,
+       "relation": "eq"
+      },
+      "max_score": 0.69315,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "2",
+        "_score": 0.69315,
+        "_source": {
+         "num_first": "200",
+         "str_first": 999
+        }
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "explicit_mapping_put_conflict_and_merge",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_mapping",
+    "status": 200,
+    "response": {
+     "acknowledged": true
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_mapping",
+    "status": 200,
+    "response": {
+     "acknowledged": true
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_mapping",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "mapper [count] cannot be changed from type [integer] to [long]"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "mapper [count] cannot be changed from type [integer] to [long]"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_mapping",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "mapper [tag] cannot be changed from type [keyword] to [text]"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "mapper [tag] cannot be changed from type [keyword] to [text]"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "mappings": {
+       "properties": {
+        "count": {
+         "type": "integer"
+        },
+        "label": {
+         "type": "text"
+        },
+        "tag": {
+         "type": "keyword"
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "explicit_mapping_text_into_long_and_float_into_int",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "2",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 1,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3?refresh=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [l] of type [long] in document with id '3'. Preview of field's value: 'abc'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [l] of type [long] in document with id '3'. Preview of field's value: 'abc'",
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "For input string: \"abc\""
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/4?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "4",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 2,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "_seq_no": 0,
+     "_primary_term": 1,
+     "found": true,
+     "_source": {
+      "l": "42",
+      "i": 3.9
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 3,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "2",
+        "_score": null,
+        "_source": {
+         "l": 10,
+         "i": -3.9
+        },
+        "sort": [
+         10
+        ]
+       },
+       {
+        "_index": "${i1}",
+        "_id": "4",
+        "_score": null,
+        "_source": {
+         "l": 20,
+         "i": "7.8"
+        },
+        "sort": [
+         20
+        ]
+       },
+       {
+        "_index": "${i1}",
+        "_id": "1",
+        "_score": null,
+        "_source": {
+         "l": "42",
+         "i": 3.9
+        },
+        "sort": [
+         42
+        ]
+       }
+      ]
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 3,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+     },
+     "aggregations": {
+      "sum_l": {
+       "value": 72.0
+      },
+      "sum_i": {
+       "value": 7.0
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "explicit_mapping_out_of_range_numbers",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [b] of type [byte] in document with id '2'. Preview of field's value: '128'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [b] of type [byte] in document with id '2'. Preview of field's value: '128'",
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "Value [128] is out of range for a byte"
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3?refresh=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [b] of type [byte] in document with id '3'. Preview of field's value: '-129'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [b] of type [byte] in document with id '3'. Preview of field's value: '-129'",
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "Value [-129] is out of range for a byte"
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/4?refresh=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [s] of type [short] in document with id '4'. Preview of field's value: '32768'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [s] of type [short] in document with id '4'. Preview of field's value: '32768'",
+      "caused_by": {
+       "type": "input_coercion_exception",
+       "reason": "Numeric value (32768) out of range of Java short\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); line: 1, column: 12]"
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/5?refresh=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [i] of type [integer] in document with id '5'. Preview of field's value: '2147483648'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [i] of type [integer] in document with id '5'. Preview of field's value: '2147483648'",
+      "caused_by": {
+       "type": "input_coercion_exception",
+       "reason": "Numeric value (2147483648) out of range of int (-2147483648 - 2147483647)\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); line: 1, column: 17]"
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count",
+    "status": 200,
+    "response": {
+     "count": 1,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "explicit_mapping_boolean_strings_and_errors",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": false,
+     "items": [
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "3",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 2,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "4",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 3,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "5",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 4,
+        "_primary_term": 1,
+        "status": 201
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/6?refresh=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [flag] of type [boolean] in document with id '6'. Preview of field's value: 'yes'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [flag] of type [boolean] in document with id '6'. Preview of field's value: 'yes'",
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "Failed to parse value [yes] as only [true] or [false] are allowed."
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/7?refresh=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [flag] of type [boolean] in document with id '7'. Preview of field's value: '1'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [flag] of type [boolean] in document with id '7'. Preview of field's value: '1'",
+      "caused_by": {
+       "type": "json_parse_exception",
+       "reason": "Current token (VALUE_NUMBER_INT) not of boolean type\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); line: 1, column: 11]"
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 3,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "2",
+        "_score": null,
+        "_source": {
+         "flag": false,
+         "k": 2
+        },
+        "sort": [
+         2
+        ]
+       },
+       {
+        "_index": "${i1}",
+        "_id": "4",
+        "_score": null,
+        "_source": {
+         "flag": "false",
+         "k": 4
+        },
+        "sort": [
+         4
+        ]
+       },
+       {
+        "_index": "${i1}",
+        "_id": "5",
+        "_score": null,
+        "_source": {
+         "flag": "",
+         "k": 5
+        },
+        "sort": [
+         5
+        ]
+       }
+      ]
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 2,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "1",
+        "_score": null,
+        "_source": {
+         "flag": true,
+         "k": 1
+        },
+        "sort": [
+         1
+        ]
+       },
+       {
+        "_index": "${i1}",
+        "_id": "3",
+        "_score": null,
+        "_source": {
+         "flag": "true",
+         "k": 3
+        },
+        "sort": [
+         3
+        ]
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "explicit_mapping_dates_formats_and_epoch_millis",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": false,
+     "items": [
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "3",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 2,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "4",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 3,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "5",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 4,
+        "_primary_term": 1,
+        "status": 201
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/6?refresh=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [ts] of type [date] in document with id '6'. Preview of field's value: '2024/01/15'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [ts] of type [date] in document with id '6'. Preview of field's value: '2024/01/15'",
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "failed to parse date field [2024/01/15] with format [strict_date_optional_time||epoch_millis]",
+       "caused_by": {
+        "type": "date_time_parse_exception",
+        "reason": "Failed to parse with all enclosed parsers"
+       }
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 4,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "2",
+        "_score": null,
+        "_source": {
+         "ts": "2024-01-15T12:00:00Z",
+         "seq": 2
+        },
+        "sort": [
+         2
+        ]
+       },
+       {
+        "_index": "${i1}",
+        "_id": "3",
+        "_score": null,
+        "_source": {
+         "ts": "2024-01-15T14:00:00+02:00",
+         "seq": 3
+        },
+        "sort": [
+         3
+        ]
+       },
+       {
+        "_index": "${i1}",
+        "_id": "4",
+        "_score": null,
+        "_source": {
+         "ts": 1705320000000,
+         "seq": 4
+        },
+        "sort": [
+         4
+        ]
+       },
+       {
+        "_index": "${i1}",
+        "_id": "5",
+        "_score": null,
+        "_source": {
+         "ts": "1705320000000",
+         "seq": 5
+        },
+        "sort": [
+         5
+        ]
+       }
+      ]
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 1,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "1",
+        "_score": null,
+        "_source": {
+         "ts": "2024-01-15",
+         "seq": 1
+        },
+        "sort": [
+         1
+        ]
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "explicit_mapping_object_vs_scalar_conflicts",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "object mapping for [meta] tried to parse field [meta] as object, but found a concrete value"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "object mapping for [meta] tried to parse field [meta] as object, but found a concrete value"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3?refresh=true",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "mapper_parsing_exception",
+        "reason": "failed to parse field [scalar] of type [keyword] in document with id '3'. Preview of field's value: '{nested=val}'"
+       }
+      ],
+      "type": "mapper_parsing_exception",
+      "reason": "failed to parse field [scalar] of type [keyword] in document with id '3'. Preview of field's value: '{nested=val}'",
+      "caused_by": {
+       "type": "illegal_state_exception",
+       "reason": "Can't get text on a START_OBJECT at 1:12"
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/4?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "4",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 1,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count",
+    "status": 200,
+    "response": {
+     "count": 2,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "doc_version_seq_no_and_result_lifecycle",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 2,
+     "result": "updated",
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 1,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 2,
+     "result": "noop",
+     "_shards": {
+      "total": 0,
+      "successful": 0,
+      "failed": 0
+     },
+     "_seq_no": 1,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_doc/1",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 3,
+     "result": "deleted",
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 2,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_doc/1",
+    "status": 404,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 4,
+     "result": "not_found",
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 3,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_doc/never",
+    "status": 404,
+    "response": {
+     "_index": "${i1}",
+     "_id": "never",
+     "_version": 1,
+     "result": "not_found",
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 4,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 5,
+     "result": "created",
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 5,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 5,
+     "_seq_no": 5,
+     "_primary_term": 1,
+     "found": true,
+     "_source": {
+      "v": 3
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "doc_create_and_op_type_create_conflicts",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_create/1",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_create/1",
+    "status": 409,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "version_conflict_engine_exception",
+        "reason": "[1]: version conflict, document already exists (current version [1])",
+        "index": "${i1}",
+        "shard": "0",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "version_conflict_engine_exception",
+      "reason": "[1]: version conflict, document already exists (current version [1])",
+      "index": "${i1}",
+      "shard": "0",
+      "index_uuid": "<index_uuid>"
+     },
+     "status": 409
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?op_type=create",
+    "status": 409,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "version_conflict_engine_exception",
+        "reason": "[1]: version conflict, document already exists (current version [1])",
+        "index": "${i1}",
+        "shard": "0",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "version_conflict_engine_exception",
+      "reason": "[1]: version conflict, document already exists (current version [1])",
+      "index": "${i1}",
+      "shard": "0",
+      "index_uuid": "<index_uuid>"
+     },
+     "status": 409
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?op_type=create",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "2",
+     "_version": 1,
+     "result": "created",
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 1,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_create/2",
+    "status": 409,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "version_conflict_engine_exception",
+        "reason": "[2]: version conflict, document already exists (current version [1])",
+        "index": "${i1}",
+        "shard": "0",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "version_conflict_engine_exception",
+      "reason": "[2]: version conflict, document already exists (current version [1])",
+      "index": "${i1}",
+      "shard": "0",
+      "index_uuid": "<index_uuid>"
+     },
+     "status": 409
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_doc/1",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 2,
+     "result": "deleted",
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 2,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_create/1",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 3,
+     "result": "created",
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 3,
+     "_primary_term": 1
+    }
+   }
+  ]
+ },
+ {
+  "name": "doc_get_head_source_missing_doc_and_index",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1",
+    "status": 404,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "index_not_found_exception",
+        "reason": "no such index [${i1}]",
+        "index": "${i1}",
+        "resource.id": "${i1}",
+        "resource.type": "index_expression",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "index_not_found_exception",
+      "reason": "no such index [${i1}]",
+      "index": "${i1}",
+      "resource.id": "${i1}",
+      "resource.type": "index_expression",
+      "index_uuid": "<index_uuid>"
+     },
+     "status": 404
+    }
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}/_doc/1",
+    "status": 404,
+    "response": null
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_source/1",
+    "status": 404,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "index_not_found_exception",
+        "reason": "no such index [${i1}]",
+        "index": "${i1}",
+        "resource.id": "${i1}",
+        "resource.type": "index_expression",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "index_not_found_exception",
+      "reason": "no such index [${i1}]",
+      "index": "${i1}",
+      "resource.id": "${i1}",
+      "resource.type": "index_expression",
+      "index_uuid": "<index_uuid>"
+     },
+     "status": 404
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "_seq_no": 0,
+     "_primary_term": 1,
+     "found": true,
+     "_source": {
+      "a": 1,
+      "b": "hi"
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_source/1",
+    "status": 200,
+    "response": {
+     "a": 1,
+     "b": "hi"
+    }
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}/_doc/1",
+    "status": 200,
+    "response": null
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}/_source/1",
+    "status": 200,
+    "response": null
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/missing",
+    "status": 404,
+    "response": {
+     "_index": "${i1}",
+     "_id": "missing",
+     "found": false
+    }
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}/_doc/missing",
+    "status": 404,
+    "response": null
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_source/missing",
+    "status": 404,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "resource_not_found_exception",
+        "reason": "Document not found [${i1}]/[missing]"
+       }
+      ],
+      "type": "resource_not_found_exception",
+      "reason": "Document not found [${i1}]/[missing]"
+     },
+     "status": 404
+    }
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}/_source/missing",
+    "status": 404,
+    "response": null
+   }
+  ]
+ },
+ {
+  "name": "update_doc_merge_nested_objects_and_replace_arrays",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?refresh=true",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 2,
+     "result": "updated",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 1,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 2,
+     "_seq_no": 1,
+     "_primary_term": 1,
+     "found": true,
+     "_source": {
+      "user": {
+       "name": "Ada",
+       "prefs": {
+        "theme": "dark",
+        "lang": "fr",
+        "tz": "UTC"
+       }
+      },
+      "tags": [
+       "c"
+      ],
+      "count": 1
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 2,
+     "result": "noop",
+     "_shards": {
+      "total": 0,
+      "successful": 0,
+      "failed": 0
+     },
+     "_seq_no": 1,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 2,
+     "result": "noop",
+     "_shards": {
+      "total": 0,
+      "successful": 0,
+      "failed": 0
+     },
+     "_seq_no": 1,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?refresh=true",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 3,
+     "result": "updated",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 2,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 3,
+     "_seq_no": 2,
+     "_primary_term": 1,
+     "found": true,
+     "_source": {
+      "user": {
+       "name": "Ada",
+       "prefs": {
+        "theme": "dark",
+        "lang": "fr",
+        "tz": "UTC"
+       }
+      },
+      "tags": [
+       "c"
+      ],
+      "count": null
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_count",
+    "status": 200,
+    "response": {
+     "count": 0,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "update_missing_doc_as_upsert_and_upsert",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1",
+    "status": 404,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "document_missing_exception",
+        "reason": "[1]: document missing",
+        "index": "${i1}",
+        "shard": "0",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "document_missing_exception",
+      "reason": "[1]: document missing",
+      "index": "${i1}",
+      "shard": "0",
+      "index_uuid": "<index_uuid>"
+     },
+     "status": 404
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/2",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "2",
+     "_version": 1,
+     "result": "created",
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 1,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/2",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "2",
+     "_version": 1,
+     "_seq_no": 1,
+     "_primary_term": 1,
+     "found": true,
+     "_source": {
+      "name": "Bob",
+      "views": 0,
+      "role": "guest"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/2",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "2",
+     "_version": 2,
+     "result": "updated",
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 2,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/2",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "2",
+     "_version": 2,
+     "_seq_no": 2,
+     "_primary_term": 1,
+     "found": true,
+     "_source": {
+      "name": "Bob",
+      "views": 5,
+      "role": "guest"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i2}/_update/1",
+    "status": 201,
+    "response": {
+     "_index": "${i2}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_doc/1",
+    "status": 200,
+    "response": {
+     "_index": "${i2}",
+     "_id": "1",
+     "_version": 1,
+     "_seq_no": 0,
+     "_primary_term": 1,
+     "found": true,
+     "_source": {
+      "x": 1
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "bulk_mixed_actions_and_response_statuses",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": false,
+     "items": [
+      {
+       "create": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 2,
+        "result": "updated",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 2,
+        "_primary_term": 1,
+        "status": 200
+       }
+      },
+      {
+       "update": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 2,
+        "result": "updated",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 3,
+        "_primary_term": 1,
+        "status": 200
+       }
+      },
+      {
+       "update": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 2,
+        "result": "noop",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 3,
+        "_primary_term": 1,
+        "status": 200
+       }
+      },
+      {
+       "update": {
+        "_index": "${i1}",
+        "_id": "3",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 4,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "delete": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 3,
+        "result": "deleted",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 5,
+        "_primary_term": 1,
+        "status": 200
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 2,
+     "_seq_no": 3,
+     "_primary_term": 1,
+     "found": true,
+     "_source": {
+      "title": "a",
+      "n": 10
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/2",
+    "status": 404,
+    "response": {
+     "_index": "${i1}",
+     "_id": "2",
+     "found": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/3",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "3",
+     "_version": 1,
+     "_seq_no": 4,
+     "_primary_term": 1,
+     "found": true,
+     "_source": {
+      "title": "c",
+      "n": 3
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "bulk_partial_failure_item_errors_and_flag",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": true,
+     "items": [
+      {
+       "create": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "create": {
+        "_index": "${i1}",
+        "_id": "1",
+        "status": 409,
+        "error": {
+         "type": "version_conflict_engine_exception",
+         "reason": "[1]: version conflict, document already exists (current version [1])",
+         "index": "${i1}",
+         "shard": "0",
+         "index_uuid": "<index_uuid>"
+        }
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "status": 400,
+        "error": {
+         "type": "mapper_parsing_exception",
+         "reason": "failed to parse field [n] of type [integer] in document with id '2'. Preview of field's value: 'not_int'",
+         "caused_by": {
+          "type": "number_format_exception",
+          "reason": "For input string: \"not_int\""
+         }
+        }
+       }
+      },
+      {
+       "update": {
+        "_index": "${i1}",
+        "_id": "99",
+        "status": 404,
+        "error": {
+         "type": "document_missing_exception",
+         "reason": "[99]: document missing",
+         "index": "${i1}",
+         "shard": "0",
+         "index_uuid": "<index_uuid>"
+        }
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "3",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 201
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count",
+    "status": 200,
+    "response": {
+     "count": 2,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_mget",
+    "status": 200,
+    "response": {
+     "docs": [
+      {
+       "_index": "${i1}",
+       "_id": "1",
+       "_version": 1,
+       "_seq_no": 0,
+       "_primary_term": 1,
+       "found": true,
+       "_source": {
+        "n": 10
+       }
+      },
+      {
+       "_index": "${i1}",
+       "_id": "2",
+       "found": false
+      },
+      {
+       "_index": "${i1}",
+       "_id": "3",
+       "_version": 1,
+       "_seq_no": 1,
+       "_primary_term": 1,
+       "found": true,
+       "_source": {
+        "n": 30
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "bulk_delete_missing_and_auto_create_index",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": false,
+     "items": [
+      {
+       "delete": {
+        "_index": "${i1}",
+        "_id": "missing",
+        "_version": 1,
+        "result": "not_found",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 404
+       }
+      },
+      {
+       "index": {
+        "_index": "${i2}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "delete": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 2,
+        "result": "deleted",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 2,
+        "_primary_term": 1,
+        "status": 200
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_mapping",
+    "status": 200,
+    "response": {
+     "${i2}": {
+      "mappings": {
+       "properties": {
+        "msg": {
+         "type": "text",
+         "fields": {
+          "keyword": {
+           "type": "keyword",
+           "ignore_above": 256
+          }
+         }
+        },
+        "score": {
+         "type": "float"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_doc/1",
+    "status": 200,
+    "response": {
+     "_index": "${i2}",
+     "_id": "1",
+     "_version": 1,
+     "_seq_no": 0,
+     "_primary_term": 1,
+     "found": true,
+     "_source": {
+      "msg": "auto created",
+      "score": 4.5
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count",
+    "status": 200,
+    "response": {
+     "count": 0,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "mget_missing_ids_missing_index_and_source_filter",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": false,
+     "items": [
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 201
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_mget",
+    "status": 200,
+    "response": {
+     "docs": [
+      {
+       "_index": "${i1}",
+       "_id": "1",
+       "_version": 1,
+       "_seq_no": 0,
+       "_primary_term": 1,
+       "found": true,
+       "_source": {
+        "a": "x",
+        "b": 10,
+        "c": "z"
+       }
+      },
+      {
+       "_index": "${i1}",
+       "_id": "missing",
+       "found": false
+      },
+      {
+       "_index": "${i2}",
+       "_id": "1",
+       "error": {
+        "root_cause": [
+         {
+          "type": "index_not_found_exception",
+          "reason": "no such index [${i2}]",
+          "index": "${i2}",
+          "resource.id": "${i2}",
+          "resource.type": "index_expression",
+          "index_uuid": "<index_uuid>"
+         }
+        ],
+        "type": "index_not_found_exception",
+        "reason": "no such index [${i2}]",
+        "index": "${i2}",
+        "resource.id": "${i2}",
+        "resource.type": "index_expression",
+        "index_uuid": "<index_uuid>"
+       }
+      },
+      {
+       "_index": "${i1}",
+       "_id": "2",
+       "_version": 1,
+       "_seq_no": 1,
+       "_primary_term": 1,
+       "found": true,
+       "_source": {
+        "a": "y"
+       }
+      },
+      {
+       "_index": "${i1}",
+       "_id": "2",
+       "_version": 1,
+       "_seq_no": 1,
+       "_primary_term": 1,
+       "found": true
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_mget",
+    "status": 200,
+    "response": {
+     "docs": [
+      {
+       "_index": "${i1}",
+       "_id": "1",
+       "_version": 1,
+       "_seq_no": 0,
+       "_primary_term": 1,
+       "found": true,
+       "_source": {
+        "a": "x",
+        "b": 10,
+        "c": "z"
+       }
+      },
+      {
+       "_index": "${i1}",
+       "_id": "missing",
+       "found": false
+      },
+      {
+       "_index": "${i1}",
+       "_id": "2",
+       "_version": 1,
+       "_seq_no": 1,
+       "_primary_term": 1,
+       "found": true,
+       "_source": {
+        "a": "y",
+        "b": 20,
+        "c": "w"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i2}/_mget",
+    "status": 200,
+    "response": {
+     "docs": [
+      {
+       "_index": "${i2}",
+       "_id": "1",
+       "error": {
+        "root_cause": [
+         {
+          "type": "index_not_found_exception",
+          "reason": "no such index [${i2}]",
+          "index": "${i2}",
+          "resource.id": "${i2}",
+          "resource.type": "index_expression",
+          "index_uuid": "<index_uuid>"
+         }
+        ],
+        "type": "index_not_found_exception",
+        "reason": "no such index [${i2}]",
+        "index": "${i2}",
+        "resource.id": "${i2}",
+        "resource.type": "index_expression",
+        "index_uuid": "<index_uuid>"
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "count_api_empty_filtered_and_missing_index",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count",
+    "status": 200,
+    "response": {
+     "count": 0,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": false,
+     "items": [
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "3",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 2,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "4",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 3,
+        "_primary_term": 1,
+        "status": 201
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count",
+    "status": 200,
+    "response": {
+     "count": 4,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_count",
+    "status": 200,
+    "response": {
+     "count": 2,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_count",
+    "status": 200,
+    "response": {
+     "count": 3,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_count",
+    "status": 404,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "index_not_found_exception",
+        "reason": "no such index [${i2}]",
+        "index": "${i2}",
+        "resource.id": "${i2}",
+        "resource.type": "index_or_alias",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "index_not_found_exception",
+      "reason": "no such index [${i2}]",
+      "index": "${i2}",
+      "resource.id": "${i2}",
+      "resource.type": "index_or_alias",
+      "index_uuid": "<index_uuid>"
+     },
+     "status": 404
+    }
+   }
+  ]
+ },
+ {
+  "name": "delete_by_query_zero_and_subset_matches",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": false,
+     "items": [
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "3",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 2,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "4",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 3,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "5",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 4,
+        "_primary_term": 1,
+        "status": 201
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_delete_by_query?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "total": 0,
+     "deleted": 0,
+     "batches": 0,
+     "version_conflicts": 0,
+     "noops": 0,
+     "retries": {
+      "bulk": 0,
+      "search": 0
+     },
+     "throttled_millis": 0,
+     "requests_per_second": -1.0,
+     "throttled_until_millis": 0,
+     "failures": []
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_delete_by_query?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "total": 3,
+     "deleted": 3,
+     "batches": 1,
+     "version_conflicts": 0,
+     "noops": 0,
+     "retries": {
+      "bulk": 0,
+      "search": 0
+     },
+     "throttled_millis": 0,
+     "requests_per_second": -1.0,
+     "throttled_until_millis": 0,
+     "failures": []
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count",
+    "status": 200,
+    "response": {
+     "count": 2,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 2,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "1",
+        "_score": null,
+        "_source": {
+         "status": "active",
+         "num": 1
+        },
+        "sort": [
+         1
+        ]
+       },
+       {
+        "_index": "${i1}",
+        "_id": "3",
+        "_score": null,
+        "_source": {
+         "status": "active",
+         "num": 3
+        },
+        "sort": [
+         3
+        ]
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "update_by_query_without_script_reindexes_docs",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": false,
+     "items": [
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "3",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 2,
+        "_primary_term": 1,
+        "status": 201
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update_by_query?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "total": 0,
+     "updated": 0,
+     "deleted": 0,
+     "batches": 0,
+     "version_conflicts": 0,
+     "noops": 0,
+     "retries": {
+      "bulk": 0,
+      "search": 0
+     },
+     "throttled_millis": 0,
+     "requests_per_second": -1.0,
+     "throttled_until_millis": 0,
+     "failures": []
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update_by_query?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "total": 2,
+     "updated": 2,
+     "deleted": 0,
+     "batches": 1,
+     "version_conflicts": 0,
+     "noops": 0,
+     "retries": {
+      "bulk": 0,
+      "search": 0
+     },
+     "throttled_millis": 0,
+     "requests_per_second": -1.0,
+     "throttled_until_millis": 0,
+     "failures": []
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 2,
+     "_seq_no": 3,
+     "_primary_term": 1,
+     "found": true,
+     "_source": {
+      "tag": "a",
+      "val": 1
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/3",
+    "status": 200,
+    "response": {
+     "_index": "${i1}",
+     "_id": "3",
+     "_version": 1,
+     "_seq_no": 2,
+     "_primary_term": 1,
+     "found": true,
+     "_source": {
+      "tag": "b",
+      "val": 3
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "agg_terms_keyword_size_order_and_sum_other",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": false,
+     "items": [
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "3",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 2,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "4",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 3,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "5",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 4,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "6",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 5,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "7",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 6,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "8",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 7,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "9",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 8,
+        "_primary_term": 1,
+        "status": 201
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 9,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+     },
+     "aggregations": {
+      "top2": {
+       "doc_count_error_upper_bound": 0,
+       "sum_other_doc_count": 3,
+       "buckets": [
+        {
+         "key": "red",
+         "doc_count": 4
+        },
+        {
+         "key": "blue",
+         "doc_count": 2
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 9,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+     },
+     "aggregations": {
+      "by_cnt_asc": {
+       "doc_count_error_upper_bound": 0,
+       "sum_other_doc_count": 0,
+       "buckets": [
+        {
+         "key": "yellow",
+         "doc_count": 1
+        },
+        {
+         "key": "blue",
+         "doc_count": 2
+        },
+        {
+         "key": "green",
+         "doc_count": 2
+        },
+        {
+         "key": "red",
+         "doc_count": 4
+        }
+       ]
+      },
+      "by_key_desc": {
+       "doc_count_error_upper_bound": 0,
+       "sum_other_doc_count": 0,
+       "buckets": [
+        {
+         "key": "yellow",
+         "doc_count": 1
+        },
+        {
+         "key": "red",
+         "doc_count": 4
+        },
+        {
+         "key": "green",
+         "doc_count": 2
+        },
+        {
+         "key": "blue",
+         "doc_count": 2
+        }
+       ]
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "agg_terms_multivalued_duplicates_and_missing",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": false,
+     "items": [
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "3",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 2,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "4",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 3,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "5",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 4,
+        "_primary_term": 1,
+        "status": 201
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 5,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+     },
+     "aggregations": {
+      "by_tag": {
+       "doc_count_error_upper_bound": 0,
+       "sum_other_doc_count": 0,
+       "buckets": [
+        {
+         "key": "a",
+         "doc_count": 2
+        },
+        {
+         "key": "b",
+         "doc_count": 2
+        },
+        {
+         "key": "c",
+         "doc_count": 1
+        }
+       ]
+      },
+      "no_tags": {
+       "doc_count": 2
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "agg_terms_numeric_boolean_and_date_keys",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": false,
+     "items": [
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "3",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 2,
+        "_primary_term": 1,
+        "status": 201
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 3,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+     },
+     "aggregations": {
+      "by_code": {
+       "doc_count_error_upper_bound": 0,
+       "sum_other_doc_count": 0,
+       "buckets": [
+        {
+         "key": 10,
+         "doc_count": 2
+        },
+        {
+         "key": 20,
+         "doc_count": 1
+        }
+       ]
+      },
+      "by_day": {
+       "doc_count_error_upper_bound": 0,
+       "sum_other_doc_count": 0,
+       "buckets": [
+        {
+         "key": 1704067200000,
+         "key_as_string": "2024-01-01T00:00:00.000Z",
+         "doc_count": 2
+        },
+        {
+         "key": 1704153600000,
+         "key_as_string": "2024-01-02T00:00:00.000Z",
+         "doc_count": 1
+        }
+       ]
+      },
+      "by_active": {
+       "doc_count_error_upper_bound": 0,
+       "sum_other_doc_count": 0,
+       "buckets": [
+        {
+         "key": 1,
+         "key_as_string": "true",
+         "doc_count": 2
+        },
+        {
+         "key": 0,
+         "key_as_string": "false",
+         "doc_count": 1
+        }
+       ]
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "agg_metrics_empty_and_partial_missing_fields",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": false,
+     "items": [
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "3",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 2,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "4",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 3,
+        "_primary_term": 1,
+        "status": 201
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 0,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+     },
+     "aggregations": {
+      "cd": {
+       "value": 0
+      },
+      "st": {
+       "count": 0,
+       "min": null,
+       "max": null,
+       "avg": null,
+       "sum": 0.0
+      },
+      "mn": {
+       "value": null
+      },
+      "a": {
+       "value": null
+      },
+      "s": {
+       "value": 0.0
+      },
+      "mx": {
+       "value": null
+      },
+      "vc": {
+       "value": 0
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 3,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+     },
+     "aggregations": {
+      "st": {
+       "count": 2,
+       "min": 10.0,
+       "max": 20.0,
+       "avg": 15.0,
+       "sum": 30.0
+      },
+      "a": {
+       "value": 15.0
+      },
+      "s": {
+       "value": 30.0
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 1,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+     },
+     "aggregations": {
+      "st": {
+       "count": 0,
+       "min": null,
+       "max": null,
+       "avg": null,
+       "sum": 0.0
+      },
+      "a": {
+       "value": null
+      },
+      "s": {
+       "value": 0.0
+      },
+      "vc": {
+       "value": 0
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "agg_stats_cardinality_and_value_count_text_keyword",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": false,
+     "items": [
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "3",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 2,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "4",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 3,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "5",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 4,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "6",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 5,
+        "_primary_term": 1,
+        "status": 201
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 6,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+     },
+     "aggregations": {
+      "kw_card": {
+       "value": 5
+      },
+      "num_stats": {
+       "count": 5,
+       "min": 10.0,
+       "max": 30.0,
+       "avg": 16.0,
+       "sum": 80.0
+      },
+      "num_card": {
+       "value": 3
+      },
+      "kw_vc": {
+       "value": 6
+      },
+      "num_vc": {
+       "value": 5
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "agg_range_open_ends_bounds_and_keys",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": false,
+     "items": [
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "3",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 2,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "4",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 3,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "5",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 4,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "6",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 5,
+        "_primary_term": 1,
+        "status": 201
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 6,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+     },
+     "aggregations": {
+      "named_overlap": {
+       "buckets": [
+        {
+         "key": "low",
+         "to": 30.0,
+         "doc_count": 3
+        },
+        {
+         "key": "all",
+         "doc_count": 5
+        },
+        {
+         "key": "mid",
+         "from": 10.0,
+         "to": 60.0,
+         "doc_count": 3
+        }
+       ]
+      },
+      "default_ranges": {
+       "buckets": [
+        {
+         "key": "*-10.0",
+         "to": 10.0,
+         "doc_count": 1
+        },
+        {
+         "key": "10.0-50.0",
+         "from": 10.0,
+         "to": 50.0,
+         "doc_count": 2
+        },
+        {
+         "key": "50.0-*",
+         "from": 50.0,
+         "doc_count": 2
+        }
+       ]
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "agg_histogram_empty_buckets_and_min_doc_count",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": false,
+     "items": [
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "3",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 2,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "4",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 3,
+        "_primary_term": 1,
+        "status": 201
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 4,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+     },
+     "aggregations": {
+      "h_nonzero": {
+       "buckets": [
+        {
+         "key": 0.0,
+         "doc_count": 1
+        },
+        {
+         "key": 10.0,
+         "doc_count": 1
+        },
+        {
+         "key": 40.0,
+         "doc_count": 2
+        }
+       ]
+      },
+      "h_default": {
+       "buckets": [
+        {
+         "key": 0.0,
+         "doc_count": 1
+        },
+        {
+         "key": 10.0,
+         "doc_count": 1
+        },
+        {
+         "key": 20.0,
+         "doc_count": 0
+        },
+        {
+         "key": 30.0,
+         "doc_count": 0
+        },
+        {
+         "key": 40.0,
+         "doc_count": 2
+        }
+       ]
+      },
+      "h_sub": {
+       "buckets": [
+        {
+         "key": 0.0,
+         "doc_count": 2,
+         "avg_price": {
+          "value": 15.0
+         }
+        },
+        {
+         "key": 20.0,
+         "doc_count": 0,
+         "avg_price": {
+          "value": null
+         }
+        },
+        {
+         "key": 40.0,
+         "doc_count": 2,
+         "avg_price": {
+          "value": 50.0
+         }
+        }
+       ]
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "agg_filter_and_missing_with_sub_aggs",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": false,
+     "items": [
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "3",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 2,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "4",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 3,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "5",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 4,
+        "_primary_term": 1,
+        "status": 201
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 5,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+     },
+     "aggregations": {
+      "all_no_bonus": {
+       "doc_count": 3,
+       "sal_stats": {
+        "count": 3,
+        "min": 90.0,
+        "max": 140.0,
+        "avg": 116.67,
+        "sum": 350.0
+       },
+       "by_dept": {
+        "doc_count_error_upper_bound": 0,
+        "sum_other_doc_count": 0,
+        "buckets": [
+         {
+          "key": "eng",
+          "doc_count": 2
+         },
+         {
+          "key": "sales",
+          "doc_count": 1
+         }
+        ]
+       }
+      },
+      "eng_only": {
+       "doc_count": 3,
+       "avg_sal": {
+        "value": 120.0
+       },
+       "no_bonus": {
+        "doc_count": 2,
+        "sum_sal": {
+         "value": 260.0
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "agg_terms_on_text_field_error",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": false,
+     "items": [
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 201
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "Text fields are not optimised for operations that require per-document field data like aggregations and sorting, so these operations are disabled by default. Please use a keyword field instead. Alternatively, set fielddata=true on [title] in order to load field data by uninverting the inverted index. Note that this can use significant memory."
+       }
+      ],
+      "type": "search_phase_execution_exception",
+      "reason": "all shards failed",
+      "phase": "query",
+      "grouped": true,
+      "failed_shards": [
+       {
+        "shard": 0,
+        "index": "${i1}",
+        "node": "<node>",
+        "reason": {
+         "type": "illegal_argument_exception",
+         "reason": "Text fields are not optimised for operations that require per-document field data like aggregations and sorting, so these operations are disabled by default. Please use a keyword field instead. Alternatively, set fielddata=true on [title] in order to load field data by uninverting the inverted index. Note that this can use significant memory."
+        }
+       }
+      ],
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "Text fields are not optimised for operations that require per-document field data like aggregations and sorting, so these operations are disabled by default. Please use a keyword field instead. Alternatively, set fielddata=true on [title] in order to load field data by uninverting the inverted index. Note that this can use significant memory.",
+       "caused_by": {
+        "type": "illegal_argument_exception",
+        "reason": "Text fields are not optimised for operations that require per-document field data like aggregations and sorting, so these operations are disabled by default. Please use a keyword field instead. Alternatively, set fielddata=true on [title] in order to load field data by uninverting the inverted index. Note that this can use significant memory."
+       }
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "Text fields are not optimised for operations that require per-document field data like aggregations and sorting, so these operations are disabled by default. Please use a keyword field instead. Alternatively, set fielddata=true on [desc] in order to load field data by uninverting the inverted index. Note that this can use significant memory."
+       }
+      ],
+      "type": "search_phase_execution_exception",
+      "reason": "all shards failed",
+      "phase": "query",
+      "grouped": true,
+      "failed_shards": [
+       {
+        "shard": 0,
+        "index": "${i1}",
+        "node": "<node>",
+        "reason": {
+         "type": "illegal_argument_exception",
+         "reason": "Text fields are not optimised for operations that require per-document field data like aggregations and sorting, so these operations are disabled by default. Please use a keyword field instead. Alternatively, set fielddata=true on [desc] in order to load field data by uninverting the inverted index. Note that this can use significant memory."
+        }
+       }
+      ],
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "Text fields are not optimised for operations that require per-document field data like aggregations and sorting, so these operations are disabled by default. Please use a keyword field instead. Alternatively, set fielddata=true on [desc] in order to load field data by uninverting the inverted index. Note that this can use significant memory.",
+       "caused_by": {
+        "type": "illegal_argument_exception",
+        "reason": "Text fields are not optimised for operations that require per-document field data like aggregations and sorting, so these operations are disabled by default. Please use a keyword field instead. Alternatively, set fielddata=true on [desc] in order to load field data by uninverting the inverted index. Note that this can use significant memory."
+       }
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 2,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+     },
+     "aggregations": {
+      "dk": {
+       "doc_count_error_upper_bound": 0,
+       "sum_other_doc_count": 0,
+       "buckets": [
+        {
+         "key": "forest animal",
+         "doc_count": 2
+        }
+       ]
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "agg_combined_with_query_size_zero_and_post_filter",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "errors": false,
+     "items": [
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "1",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 0,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "2",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 1,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "3",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 2,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "4",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 3,
+        "_primary_term": 1,
+        "status": 201
+       }
+      },
+      {
+       "index": {
+        "_index": "${i1}",
+        "_id": "5",
+        "_version": 1,
+        "result": "created",
+        "forced_refresh": true,
+        "_shards": {
+         "total": 2,
+         "successful": 1,
+         "failed": 0
+        },
+        "_seq_no": 4,
+        "_primary_term": 1,
+        "status": 201
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 3,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+     },
+     "aggregations": {
+      "avg_price": {
+       "value": 20.0
+      },
+      "colors": {
+       "doc_count_error_upper_bound": 0,
+       "sum_other_doc_count": 0,
+       "buckets": [
+        {
+         "key": "red",
+         "doc_count": 2
+        },
+        {
+         "key": "blue",
+         "doc_count": 1
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 200,
+    "response": {
+     "took": "<took>",
+     "timed_out": false,
+     "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+     },
+     "hits": {
+      "total": {
+       "value": 2,
+       "relation": "eq"
+      },
+      "max_score": null,
+      "hits": [
+       {
+        "_index": "${i1}",
+        "_id": "1",
+        "_score": null,
+        "_source": {
+         "brand": "acme",
+         "color": "red",
+         "price": 10
+        },
+        "sort": [
+         10
+        ]
+       },
+       {
+        "_index": "${i1}",
+        "_id": "2",
+        "_score": null,
+        "_source": {
+         "brand": "acme",
+         "color": "red",
+         "price": 20
+        },
+        "sort": [
+         20
+        ]
+       }
+      ]
+     },
+     "aggregations": {
+      "colors": {
+       "doc_count_error_upper_bound": 0,
+       "sum_other_doc_count": 0,
+       "buckets": [
+        {
+         "key": "red",
+         "doc_count": 2
+        },
+        {
+         "key": "blue",
+         "doc_count": 1
+        }
+       ]
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "error_unknown_query_two_fields_and_wrong_types",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "parsing_exception",
+        "reason": "unknown query [bogus_query]",
+        "line": "<line>",
+        "col": "<col>"
+       }
+      ],
+      "type": "parsing_exception",
+      "reason": "unknown query [bogus_query]",
+      "line": "<line>",
+      "col": "<col>",
+      "caused_by": {
+       "type": "named_object_not_found_exception",
+       "reason": "[<pos>] unknown field [bogus_query]"
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "parsing_exception",
+        "reason": "[match] query doesn't support multiple fields, found [name] and [age]",
+        "line": "<line>",
+        "col": "<col>"
+       }
+      ],
+      "type": "parsing_exception",
+      "reason": "[match] query doesn't support multiple fields, found [name] and [age]",
+      "line": "<line>",
+      "col": "<col>"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "parsing_exception",
+        "reason": "[term] query doesn't support multiple fields, found [age] and [name]",
+        "line": "<line>",
+        "col": "<col>"
+       }
+      ],
+      "type": "parsing_exception",
+      "reason": "[term] query doesn't support multiple fields, found [age] and [name]",
+      "line": "<line>",
+      "col": "<col>"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "query_shard_exception",
+        "reason": "failed to create query: For input string: \"not_an_int\"",
+        "index": "${i1}",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "search_phase_execution_exception",
+      "reason": "all shards failed",
+      "phase": "query",
+      "grouped": true,
+      "failed_shards": [
+       {
+        "shard": 0,
+        "index": "${i1}",
+        "node": "<node>",
+        "reason": {
+         "type": "query_shard_exception",
+         "reason": "failed to create query: For input string: \"not_an_int\"",
+         "index": "${i1}",
+         "index_uuid": "<index_uuid>",
+         "caused_by": {
+          "type": "number_format_exception",
+          "reason": "For input string: \"not_an_int\""
+         }
+        }
+       }
+      ],
+      "caused_by": {
+       "type": "query_shard_exception",
+       "reason": "failed to create query: For input string: \"not_an_int\"",
+       "index": "${i1}",
+       "index_uuid": "<index_uuid>",
+       "caused_by": {
+        "type": "number_format_exception",
+        "reason": "For input string: \"not_an_int\""
+       }
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "parse_exception",
+        "reason": "failed to parse date field [not-a-date] with format [strict_date_optional_time||epoch_millis]: [failed to parse date field [not-a-date] with format [strict_date_optional_time||epoch_millis]]"
+       }
+      ],
+      "type": "search_phase_execution_exception",
+      "reason": "all shards failed",
+      "phase": "query",
+      "grouped": true,
+      "failed_shards": [
+       {
+        "shard": 0,
+        "index": "${i1}",
+        "node": "<node>",
+        "reason": {
+         "type": "parse_exception",
+         "reason": "failed to parse date field [not-a-date] with format [strict_date_optional_time||epoch_millis]: [failed to parse date field [not-a-date] with format [strict_date_optional_time||epoch_millis]]",
+         "caused_by": {
+          "type": "illegal_argument_exception",
+          "reason": "failed to parse date field [not-a-date] with format [strict_date_optional_time||epoch_millis]",
+          "caused_by": {
+           "type": "date_time_parse_exception",
+           "reason": "Failed to parse with all enclosed parsers"
+          }
+         }
+        }
+       }
+      ],
+      "caused_by": {
+       "type": "parse_exception",
+       "reason": "failed to parse date field [not-a-date] with format [strict_date_optional_time||epoch_millis]: [failed to parse date field [not-a-date] with format [strict_date_optional_time||epoch_millis]]",
+       "caused_by": {
+        "type": "illegal_argument_exception",
+        "reason": "failed to parse date field [not-a-date] with format [strict_date_optional_time||epoch_millis]",
+        "caused_by": {
+         "type": "date_time_parse_exception",
+         "reason": "Failed to parse with all enclosed parsers"
+        }
+       }
+      }
+     },
+     "status": 400
+    }
+   }
+  ]
+ },
+ {
+  "name": "error_unknown_top_level_key_and_negative_bounds",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "parsing_exception",
+        "reason": "Unknown key for a VALUE_BOOLEAN in [unknown_param].",
+        "line": "<line>",
+        "col": "<col>"
+       }
+      ],
+      "type": "parsing_exception",
+      "reason": "Unknown key for a VALUE_BOOLEAN in [unknown_param].",
+      "line": "<line>",
+      "col": "<col>"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "[size] parameter cannot be negative, found [-1]"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "[size] parameter cannot be negative, found [-1]"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "[from] parameter cannot be negative, found [-1]"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "[from] parameter cannot be negative, found [-1]"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "Result window is too large, from + size must be less than or equal to: [10000] but was [11000]. See the scroll api for a more efficient way to request large data sets. This limit can be set by changing the [index.max_result_window] index level setting."
+       }
+      ],
+      "type": "search_phase_execution_exception",
+      "reason": "all shards failed",
+      "phase": "query",
+      "grouped": true,
+      "failed_shards": [
+       {
+        "shard": 0,
+        "index": "${i1}",
+        "node": "<node>",
+        "reason": {
+         "type": "illegal_argument_exception",
+         "reason": "Result window is too large, from + size must be less than or equal to: [10000] but was [11000]. See the scroll api for a more efficient way to request large data sets. This limit can be set by changing the [index.max_result_window] index level setting."
+        }
+       }
+      ],
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "Result window is too large, from + size must be less than or equal to: [10000] but was [11000]. See the scroll api for a more efficient way to request large data sets. This limit can be set by changing the [index.max_result_window] index level setting.",
+       "caused_by": {
+        "type": "illegal_argument_exception",
+        "reason": "Result window is too large, from + size must be less than or equal to: [10000] but was [11000]. See the scroll api for a more efficient way to request large data sets. This limit can be set by changing the [index.max_result_window] index level setting."
+       }
+      }
+     },
+     "status": 400
+    }
+   }
+  ]
+ },
+ {
+  "name": "error_malformed_aggregations",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "parsing_exception",
+        "reason": "Unknown aggregation type [fake_agg]",
+        "line": "<line>",
+        "col": "<col>"
+       }
+      ],
+      "type": "parsing_exception",
+      "reason": "Unknown aggregation type [fake_agg]",
+      "line": "<line>",
+      "col": "<col>",
+      "caused_by": {
+       "type": "named_object_not_found_exception",
+       "reason": "[<pos>] unknown field [fake_agg]"
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "Required one of fields [field, script], but none were specified. "
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "Required one of fields [field, script], but none were specified. "
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "x_content_parse_exception",
+        "reason": "[<pos>] [histogram] failed to parse field [interval]"
+       }
+      ],
+      "type": "x_content_parse_exception",
+      "reason": "[<pos>] [histogram] failed to parse field [interval]",
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "[interval] must be >0 for histogram aggregation [a]"
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "Field [tag] of type [keyword] is not supported for aggregation [avg]"
+       }
+      ],
+      "type": "search_phase_execution_exception",
+      "reason": "all shards failed",
+      "phase": "query",
+      "grouped": true,
+      "failed_shards": [
+       {
+        "shard": 0,
+        "index": "${i1}",
+        "node": "<node>",
+        "reason": {
+         "type": "illegal_argument_exception",
+         "reason": "Field [tag] of type [keyword] is not supported for aggregation [avg]"
+        }
+       }
+      ],
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "Field [tag] of type [keyword] is not supported for aggregation [avg]",
+       "caused_by": {
+        "type": "illegal_argument_exception",
+        "reason": "Field [tag] of type [keyword] is not supported for aggregation [avg]"
+       }
+      }
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "No [ranges] specified for the [a] aggregation"
+       }
+      ],
+      "type": "search_phase_execution_exception",
+      "reason": "all shards failed",
+      "phase": "query",
+      "grouped": true,
+      "failed_shards": [
+       {
+        "shard": 0,
+        "index": "${i1}",
+        "node": "<node>",
+        "reason": {
+         "type": "illegal_argument_exception",
+         "reason": "No [ranges] specified for the [a] aggregation"
+        }
+       }
+      ],
+      "caused_by": {
+       "type": "illegal_argument_exception",
+       "reason": "No [ranges] specified for the [a] aggregation",
+       "caused_by": {
+        "type": "illegal_argument_exception",
+        "reason": "No [ranges] specified for the [a] aggregation"
+       }
+      }
+     },
+     "status": 400
+    }
+   }
+  ]
+ },
+ {
+  "name": "error_wrong_http_methods_and_missing_index_search",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 404,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "index_not_found_exception",
+        "reason": "no such index [${i1}]",
+        "index": "${i1}",
+        "resource.id": "${i1}",
+        "resource.type": "index_or_alias",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "index_not_found_exception",
+      "reason": "no such index [${i1}]",
+      "index": "${i1}",
+      "resource.id": "${i1}",
+      "resource.type": "index_or_alias",
+      "index_uuid": "<index_uuid>"
+     },
+     "status": 404
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_search",
+    "status": 404,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "index_not_found_exception",
+        "reason": "no such index [${i1}]",
+        "index": "${i1}",
+        "resource.id": "${i1}",
+        "resource.type": "index_or_alias",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "index_not_found_exception",
+      "reason": "no such index [${i1}]",
+      "index": "${i1}",
+      "resource.id": "${i1}",
+      "resource.type": "index_or_alias",
+      "index_uuid": "<index_uuid>"
+     },
+     "status": 404
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "status": 201,
+    "response": {
+     "_index": "${i1}",
+     "_id": "1",
+     "_version": 1,
+     "result": "created",
+     "forced_refresh": true,
+     "_shards": {
+      "total": 2,
+      "successful": 1,
+      "failed": 0
+     },
+     "_seq_no": 0,
+     "_primary_term": 1
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_search",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/${i1}/_search] and method [DELETE], allowed: [POST, GET]",
+     "status": 405
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_update/1",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/${i1}/_update/1] and method [PUT], allowed: [POST]",
+     "status": 405
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_delete_by_query",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/${i1}/_delete_by_query] and method [GET], allowed: [POST]",
+     "status": 405
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/${i1}] and method [POST], allowed: [HEAD, DELETE, PUT, GET]",
+     "status": 405
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_mapping",
+    "status": 405,
+    "response": {
+     "error": "Incorrect HTTP method for uri [/${i1}/_mapping] and method [DELETE], allowed: [POST, PUT, GET]",
+     "status": 405
+    }
+   }
+  ]
+ }
+]

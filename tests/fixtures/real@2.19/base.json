@@ -53,7 +53,7 @@
         "number_of_replicas": "1",
         "uuid": "<uuid>",
         "version": {
-         "created": "136407927"
+         "created": "136408627"
         }
        }
       }
@@ -4128,7 +4128,17 @@
          }
         }
        }
-      ]
+      ],
+      "caused_by": {
+       "type": "query_shard_exception",
+       "reason": "failed to create query: For input string: \"abc\"",
+       "index": "${i1}",
+       "index_uuid": "<index_uuid>",
+       "caused_by": {
+        "type": "number_format_exception",
+        "reason": "For input string: \"abc\""
+       }
+      }
      },
      "status": 400
     }

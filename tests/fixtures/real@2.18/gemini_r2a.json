@@ -426,11 +426,11 @@
       "root_cause": [
        {
         "type": "illegal_argument_exception",
-        "reason": "alias [${a1}] has more than one index associated with it [${i2}, ${i1}], can't execute a single index op"
+        "reason": "alias [${a1}] has more than one index associated with it [${i1}, ${i2}], can't execute a single index op"
        }
       ],
       "type": "illegal_argument_exception",
-      "reason": "alias [${a1}] has more than one index associated with it [${i2}, ${i1}], can't execute a single index op"
+      "reason": "alias [${a1}] has more than one index associated with it [${i1}, ${i2}], can't execute a single index op"
      },
      "status": 400
     }
@@ -444,11 +444,11 @@
       "root_cause": [
        {
         "type": "illegal_argument_exception",
-        "reason": "alias [${a1}] has more than one index associated with it [${i2}, ${i1}], can't execute a single index op"
+        "reason": "alias [${a1}] has more than one index associated with it [${i1}, ${i2}], can't execute a single index op"
        }
       ],
       "type": "illegal_argument_exception",
-      "reason": "alias [${a1}] has more than one index associated with it [${i2}, ${i1}], can't execute a single index op"
+      "reason": "alias [${a1}] has more than one index associated with it [${i1}, ${i2}], can't execute a single index op"
      },
      "status": 400
     }
@@ -628,11 +628,11 @@
       "root_cause": [
        {
         "type": "illegal_state_exception",
-        "reason": "alias [${a1}] has more than one write index [${i1},${i2}]"
+        "reason": "alias [${a1}] has more than one write index [${i2},${i1}]"
        }
       ],
       "type": "illegal_state_exception",
-      "reason": "alias [${a1}] has more than one write index [${i1},${i2}]"
+      "reason": "alias [${a1}] has more than one write index [${i2},${i1}]"
      },
      "status": 500
     }
@@ -1771,14 +1771,14 @@
     "response": {
      "${i1}-auto": {
       "settings": {
-       "index.creation_date": "1796460898508",
+       "index.creation_date": "1796497498716",
        "index.max_result_window": "5000",
        "index.number_of_replicas": "1",
        "index.number_of_shards": "1",
        "index.provided_name": "${i1}-auto",
        "index.replication.type": "DOCUMENT",
-       "index.uuid": "gLI8olcBRi2cfaW5wrajpg",
-       "index.version.created": "136407927"
+       "index.uuid": "AdRowCsnQiCxFxnKGKJHmQ",
+       "index.version.created": "136397827"
       }
      }
     }
@@ -1859,14 +1859,14 @@
     "response": {
      "${i1}-explicit": {
       "settings": {
-       "index.creation_date": "1796460899192",
+       "index.creation_date": "1796497499645",
        "index.max_result_window": "2000",
        "index.number_of_replicas": "1",
        "index.number_of_shards": "1",
        "index.provided_name": "${i1}-explicit",
        "index.replication.type": "DOCUMENT",
-       "index.uuid": "m7RwN6D9RNKeiOrYbleDng",
-       "index.version.created": "136407927"
+       "index.uuid": "uo-XaYfnQJKGySqc_T1KNQ",
+       "index.version.created": "136397827"
       }
      }
     }
@@ -2861,7 +2861,7 @@
       "root_cause": [
        {
         "type": "query_shard_exception",
-        "reason": "failed to create query: Cannot search on field [k_neither] since it is both not indexed, and does not have doc_values enabled.",
+        "reason": "failed to create query: Cannot search on field [k_neither] since it is not indexed.",
         "index": "${i1}",
         "index_uuid": "<index_uuid>"
        }
@@ -2877,12 +2877,12 @@
         "node": "<node>",
         "reason": {
          "type": "query_shard_exception",
-         "reason": "failed to create query: Cannot search on field [k_neither] since it is both not indexed, and does not have doc_values enabled.",
+         "reason": "failed to create query: Cannot search on field [k_neither] since it is not indexed.",
          "index": "${i1}",
          "index_uuid": "<index_uuid>",
          "caused_by": {
           "type": "illegal_argument_exception",
-          "reason": "Cannot search on field [k_neither] since it is both not indexed, and does not have doc_values enabled."
+          "reason": "Cannot search on field [k_neither] since it is not indexed."
          }
         }
        }
@@ -2933,53 +2933,40 @@
    {
     "method": "POST",
     "path": "/${i1}/_search",
-    "status": 200,
+    "status": 400,
     "response": {
-     "took": "<took>",
-     "timed_out": false,
-     "_shards": {
-      "total": 1,
-      "successful": 1,
-      "skipped": 0,
-      "failed": 0
-     },
-     "hits": {
-      "total": {
-       "value": 2,
-       "relation": "eq"
-      },
-      "max_score": null,
-      "hits": [
+     "error": {
+      "root_cause": [
        {
-        "_index": "${i1}",
-        "_id": "2",
-        "_score": null,
-        "_source": {
-         "k_no_idx": "a",
-         "k_neither": "y",
-         "n_no_idx": 10,
-         "t_no_idx": "beta"
-        },
-        "sort": [
-         "2"
-        ]
-       },
+        "type": "query_shard_exception",
+        "reason": "failed to create query: Cannot search on field [k_no_idx] since it is not indexed.",
+        "index": "${i1}",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "search_phase_execution_exception",
+      "reason": "all shards failed",
+      "phase": "query",
+      "grouped": true,
+      "failed_shards": [
        {
-        "_index": "${i1}",
-        "_id": "3",
-        "_score": null,
-        "_source": {
-         "k_no_idx": "a",
-         "k_neither": "x",
-         "n_no_idx": 30,
-         "t_no_idx": "gamma"
-        },
-        "sort": [
-         "3"
-        ]
+        "shard": 0,
+        "index": "${i1}",
+        "node": "<node>",
+        "reason": {
+         "type": "query_shard_exception",
+         "reason": "failed to create query: Cannot search on field [k_no_idx] since it is not indexed.",
+         "index": "${i1}",
+         "index_uuid": "<index_uuid>",
+         "caused_by": {
+          "type": "illegal_argument_exception",
+          "reason": "Cannot search on field [k_no_idx] since it is not indexed."
+         }
+        }
        }
       ]
-     }
+     },
+     "status": 400
     }
    },
    {
@@ -7813,14 +7800,14 @@
     "response": {
      "${i1}": {
       "settings": {
-       "index.creation_date": "1796460944082",
+       "index.creation_date": "1796497558545",
        "index.number_of_replicas": "1",
        "index.number_of_shards": "1",
        "index.provided_name": "${i1}",
        "index.replication.type": "DOCUMENT",
-       "index.uuid": "0oDh9418RcaqZ6Spwckyvg",
+       "index.uuid": "VH97wGZ2TqevdhTZm7WPHw",
        "index.verified_before_close": "true",
-       "index.version.created": "136407927"
+       "index.version.created": "136397827"
       }
      }
     }
@@ -8003,15 +7990,15 @@
     "response": {
      "${i1}": {
       "settings": {
-       "index.creation_date": "1796460946539",
+       "index.creation_date": "1796497561787",
        "index.mapping.total_fields.limit": "3",
        "index.max_result_window": "100",
        "index.number_of_replicas": "1",
        "index.number_of_shards": "1",
        "index.provided_name": "${i1}",
        "index.replication.type": "DOCUMENT",
-       "index.uuid": "IsflTvOYQJ257Dkejfzplw",
-       "index.version.created": "136407927"
+       "index.uuid": "TcAaLFK_QbS-mIB2UoThLg",
+       "index.version.created": "136397827"
       }
      }
     }

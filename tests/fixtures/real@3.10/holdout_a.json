@@ -1389,6 +1389,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -1609,6 +1610,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -2038,12 +2040,12 @@
        "value": 1,
        "relation": "eq"
       },
-      "max_score": 1.6931,
+      "max_score": 2.0,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "1",
-        "_score": 1.6931,
+        "_score": 2.0,
         "_source": {
          "k": "alpha",
          "n": 10,
@@ -2363,6 +2365,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -2469,12 +2472,12 @@
        "value": 1,
        "relation": "eq"
       },
-      "max_score": 0.60997,
+      "max_score": 0.27726,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "1",
-        "_score": 0.60997,
+        "_score": 0.27726,
         "_source": {
          "a": "alpha",
          "b": "beta"
@@ -2525,12 +2528,12 @@
        "value": 1,
        "relation": "eq"
       },
-      "max_score": 0.28768,
+      "max_score": 0.13076,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "1",
-        "_score": 0.28768,
+        "_score": 0.13076,
         "_source": {
          "a": "alpha",
          "b": "beta"
@@ -2726,12 +2729,12 @@
        "value": 1,
        "relation": "eq"
       },
-      "max_score": 0.69315,
+      "max_score": 1.0,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "2",
-        "_score": 0.69315,
+        "_score": 1.0,
         "_source": {
          "raw": {
           "x": {
@@ -3140,7 +3143,11 @@
       "reason": "failed to parse field [s] of type [short] in document with id '4'. Preview of field's value: '32768'",
       "caused_by": {
        "type": "input_coercion_exception",
-       "reason": "Numeric value (32768) out of range of Java short\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); line: 1, column: 12]"
+       "reason": "Numeric value (32768) out of range of `short` (-32768 - 32767)\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #11]",
+       "caused_by": {
+        "type": "input_coercion_exception",
+        "reason": "Numeric value (32768) out of range of `short` (-32768 - 32767)\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #11]"
+       }
       }
      },
      "status": 400
@@ -3391,12 +3398,12 @@
        "value": 3,
        "relation": "eq"
       },
-      "max_score": 0.49043,
+      "max_score": 0.22292,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "1",
-        "_score": 0.49043,
+        "_score": 0.22292,
         "_source": {
          "body": "fox"
         }
@@ -3404,7 +3411,7 @@
        {
         "_index": "${i1}",
         "_id": "3",
-        "_score": 0.49043,
+        "_score": 0.22292,
         "_source": {
          "body": "fox fox dog"
         }
@@ -3412,7 +3419,7 @@
        {
         "_index": "${i1}",
         "_id": "2",
-        "_score": 0.41299,
+        "_score": 0.18772,
         "_source": {
          "body": "fox dog"
         }
@@ -3439,12 +3446,12 @@
        "value": 3,
        "relation": "eq"
       },
-      "max_score": 0.98086,
+      "max_score": 0.44584,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "1",
-        "_score": 0.98086,
+        "_score": 0.44584,
         "_source": {
          "body": "fox"
         }
@@ -3452,7 +3459,7 @@
        {
         "_index": "${i1}",
         "_id": "3",
-        "_score": 0.98086,
+        "_score": 0.44584,
         "_source": {
          "body": "fox fox dog"
         }
@@ -3460,7 +3467,7 @@
        {
         "_index": "${i1}",
         "_id": "2",
-        "_score": 0.82598,
+        "_score": 0.37545,
         "_source": {
          "body": "fox dog"
         }
@@ -3487,12 +3494,12 @@
        "value": 3,
        "relation": "eq"
       },
-      "max_score": 0.49043,
+      "max_score": 0.22292,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "1",
-        "_score": 0.49043,
+        "_score": 0.22292,
         "_source": {
          "body": "fox"
         }
@@ -3500,7 +3507,7 @@
        {
         "_index": "${i1}",
         "_id": "3",
-        "_score": 0.49043,
+        "_score": 0.22292,
         "_source": {
          "body": "fox fox dog"
         }
@@ -3508,7 +3515,7 @@
        {
         "_index": "${i1}",
         "_id": "2",
-        "_score": 0.41299,
+        "_score": 0.18772,
         "_source": {
          "body": "fox dog"
         }
@@ -3630,12 +3637,12 @@
        "value": 4,
        "relation": "eq"
       },
-      "max_score": 0.14731,
+      "max_score": 0.066958,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "2",
-        "_score": 0.14731,
+        "_score": 0.066958,
         "_source": {
          "txt": "to be to be"
         }
@@ -3643,7 +3650,7 @@
        {
         "_index": "${i1}",
         "_id": "1",
-        "_score": 0.12983,
+        "_score": 0.059016,
         "_source": {
          "txt": "to be or not to be"
         }
@@ -3651,7 +3658,7 @@
        {
         "_index": "${i1}",
         "_id": "4",
-        "_score": 0.11977,
+        "_score": 0.054442,
         "_source": {
          "txt": "to run fast"
         }
@@ -3659,7 +3666,7 @@
        {
         "_index": "${i1}",
         "_id": "3",
-        "_score": 0.10796,
+        "_score": 0.049072,
         "_source": {
          "txt": "be to or not"
         }
@@ -3686,12 +3693,12 @@
        "value": 4,
        "relation": "eq"
       },
-      "max_score": 0.14731,
+      "max_score": 0.066958,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "2",
-        "_score": 0.14731,
+        "_score": 0.066958,
         "_source": {
          "txt": "to be to be"
         }
@@ -3699,7 +3706,7 @@
        {
         "_index": "${i1}",
         "_id": "1",
-        "_score": 0.12983,
+        "_score": 0.059016,
         "_source": {
          "txt": "to be or not to be"
         }
@@ -3707,7 +3714,7 @@
        {
         "_index": "${i1}",
         "_id": "4",
-        "_score": 0.11977,
+        "_score": 0.054442,
         "_source": {
          "txt": "to run fast"
         }
@@ -3715,7 +3722,7 @@
        {
         "_index": "${i1}",
         "_id": "3",
-        "_score": 0.10796,
+        "_score": 0.049072,
         "_source": {
          "txt": "be to or not"
         }
@@ -3742,12 +3749,12 @@
        "value": 2,
        "relation": "eq"
       },
-      "max_score": 0.64599,
+      "max_score": 0.29363,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "2",
-        "_score": 0.64599,
+        "_score": 0.29363,
         "_source": {
          "txt": "to be to be"
         }
@@ -3755,7 +3762,7 @@
        {
         "_index": "${i1}",
         "_id": "1",
-        "_score": 0.56936,
+        "_score": 0.2588,
         "_source": {
          "txt": "to be or not to be"
         }
@@ -3782,12 +3789,12 @@
        "value": 2,
        "relation": "eq"
       },
-      "max_score": 1.292,
+      "max_score": 0.58726,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "2",
-        "_score": 1.292,
+        "_score": 0.58726,
         "_source": {
          "txt": "to be to be"
         }
@@ -3795,7 +3802,7 @@
        {
         "_index": "${i1}",
         "_id": "1",
-        "_score": 1.1387,
+        "_score": 0.5176,
         "_source": {
          "txt": "to be or not to be"
         }
@@ -3900,12 +3907,12 @@
        "value": 1,
        "relation": "eq"
       },
-      "max_score": 0.26706,
+      "max_score": 0.12139,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "2",
-        "_score": 0.26706,
+        "_score": 0.12139,
         "_source": {
          "lines": [
           "quick brown fox jumps"
@@ -3934,12 +3941,12 @@
        "value": 3,
        "relation": "eq"
       },
-      "max_score": 0.26706,
+      "max_score": 0.12139,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "1",
-        "_score": 0.26706,
+        "_score": 0.12139,
         "_source": {
          "lines": [
           "quick brown",
@@ -3950,7 +3957,7 @@
        {
         "_index": "${i1}",
         "_id": "2",
-        "_score": 0.26706,
+        "_score": 0.12139,
         "_source": {
          "lines": [
           "quick brown fox jumps"
@@ -3960,7 +3967,7 @@
        {
         "_index": "${i1}",
         "_id": "3",
-        "_score": 0.26706,
+        "_score": 0.12139,
         "_source": {
          "lines": [
           "quick",
@@ -4104,12 +4111,12 @@
        "value": 1,
        "relation": "eq"
       },
-      "max_score": 1.4398,
+      "max_score": 0.65447,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "1",
-        "_score": 1.4398,
+        "_score": 0.65447,
         "_source": {
          "txt": "don't stop"
         }
@@ -4136,12 +4143,12 @@
        "value": 1,
        "relation": "eq"
       },
-      "max_score": 1.4398,
+      "max_score": 0.65447,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "4",
-        "_score": 1.4398,
+        "_score": 0.65447,
         "_source": {
          "txt": "camelCase snake_case"
         }
@@ -4168,12 +4175,12 @@
        "value": 1,
        "relation": "eq"
       },
-      "max_score": 2.4135,
+      "max_score": 1.0971,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "2",
-        "_score": 2.4135,
+        "_score": 1.0971,
         "_source": {
          "txt": "foo-bar baz"
         }
@@ -4200,12 +4207,12 @@
        "value": 1,
        "relation": "eq"
       },
-      "max_score": 1.4398,
+      "max_score": 0.65447,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "3",
-        "_score": 1.4398,
+        "_score": 0.65447,
         "_source": {
          "txt": "U.S.A. 3.14"
         }
@@ -4232,12 +4239,12 @@
        "value": 1,
        "relation": "eq"
       },
-      "max_score": 1.4398,
+      "max_score": 0.65447,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "3",
-        "_score": 1.4398,
+        "_score": 0.65447,
         "_source": {
          "txt": "U.S.A. 3.14"
         }
@@ -4382,12 +4389,12 @@
        "value": 4,
        "relation": "eq"
       },
-      "max_score": 1.3863,
+      "max_score": 0.63013,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "1",
-        "_score": 1.3863,
+        "_score": 0.63013,
         "_source": {
          "title_a": "rust",
          "title_b": "rust",
@@ -4397,7 +4404,7 @@
        {
         "_index": "${i1}",
         "_id": "2",
-        "_score": 1.3863,
+        "_score": 0.63013,
         "_source": {
          "title_a": "rust",
          "title_b": "go",
@@ -4407,7 +4414,7 @@
        {
         "_index": "${i1}",
         "_id": "3",
-        "_score": 1.3863,
+        "_score": 0.63013,
         "_source": {
          "title_a": "go",
          "title_b": "rust",
@@ -4417,7 +4424,7 @@
        {
         "_index": "${i1}",
         "_id": "4",
-        "_score": 0.69315,
+        "_score": 0.31507,
         "_source": {
          "title_a": "go",
          "title_b": "go",
@@ -4564,12 +4571,12 @@
        "value": 2,
        "relation": "eq"
       },
-      "max_score": 2.3004,
+      "max_score": 2.0,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "1",
-        "_score": 2.3004,
+        "_score": 2.0,
         "_source": {
          "tags": [
           "a",
@@ -4581,7 +4588,7 @@
        {
         "_index": "${i1}",
         "_id": "2",
-        "_score": 0.84051,
+        "_score": 1.0,
         "_source": {
          "tags": [
           "a",
@@ -4611,12 +4618,12 @@
        "value": 4,
        "relation": "eq"
       },
-      "max_score": 0.84051,
+      "max_score": 1.0,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "1",
-        "_score": 0.84051,
+        "_score": 1.0,
         "_source": {
          "tags": [
           "a",
@@ -4628,7 +4635,7 @@
        {
         "_index": "${i1}",
         "_id": "2",
-        "_score": 0.84051,
+        "_score": 1.0,
         "_source": {
          "tags": [
           "a",
@@ -4678,12 +4685,12 @@
        "value": 2,
        "relation": "eq"
       },
-      "max_score": 2.7329,
+      "max_score": 3.0,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "1",
-        "_score": 2.7329,
+        "_score": 3.0,
         "_source": {
          "tags": [
           "a",
@@ -4695,7 +4702,7 @@
        {
         "_index": "${i1}",
         "_id": "2",
-        "_score": 1.273,
+        "_score": 2.0,
         "_source": {
          "tags": [
           "a",
@@ -4725,12 +4732,12 @@
        "value": 2,
        "relation": "eq"
       },
-      "max_score": 2.7329,
+      "max_score": 3.0,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "1",
-        "_score": 2.7329,
+        "_score": 3.0,
         "_source": {
          "tags": [
           "a",
@@ -4742,7 +4749,7 @@
        {
         "_index": "${i1}",
         "_id": "2",
-        "_score": 1.273,
+        "_score": 2.0,
         "_source": {
          "tags": [
           "a",
@@ -5024,12 +5031,12 @@
        "value": 2,
        "relation": "eq"
       },
-      "max_score": 1.7441,
+      "max_score": 0.79279,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "1",
-        "_score": 1.7441,
+        "_score": 0.79279,
         "_source": {
          "txt": "alpha beta gamma"
         }
@@ -5037,7 +5044,7 @@
        {
         "_index": "${i1}",
         "_id": "2",
-        "_score": 0.99186,
+        "_score": 0.45084,
         "_source": {
          "txt": "alpha beta"
         }
@@ -5676,12 +5683,12 @@
        "value": 2,
        "relation": "eq"
       },
-      "max_score": 0.47,
+      "max_score": 0.21364,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "2",
-        "_score": 0.47,
+        "_score": 0.21364,
         "_source": {
          "t": "quick-fox",
          "k": "quick-fox"
@@ -5690,7 +5697,7 @@
        {
         "_index": "${i1}",
         "_id": "1",
-        "_score": 0.39019,
+        "_score": 0.17736,
         "_source": {
          "t": "Quick Brown Fox",
          "k": "Quick Brown Fox"
@@ -5913,7 +5920,7 @@
      },
      "hits": {
       "total": {
-       "value": 4,
+       "value": 1,
        "relation": "eq"
       },
       "max_score": null,
@@ -7136,7 +7143,11 @@
          "reason": "`from` parameter must be set to 0 when `search_after` is used."
         }
        }
-      ]
+      ],
+      "caused_by": {
+       "type": "search_exception",
+       "reason": "`from` parameter must be set to 0 when `search_after` is used."
+      }
      },
      "status": 500
     }
@@ -7404,6 +7415,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -8013,6 +8025,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -8256,6 +8269,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -8424,8 +8438,11 @@
       "hits": []
      },
      "aggregations": {
-      "cd": {
-       "value": 0
+      "a": {
+       "value": null
+      },
+      "mn": {
+       "value": null
       },
       "st": {
        "count": 0,
@@ -8434,23 +8451,20 @@
        "avg": null,
        "sum": 0.0
       },
-      "mn": {
-       "value": null
-      },
-      "a": {
-       "value": null
+      "cd": {
+       "value": 0
       },
       "s": {
        "value": 0.0
+      },
+      "ms": {
+       "doc_count": 0
       },
       "fl": {
        "doc_count": 0,
        "sub_avg": {
         "value": null
        }
-      },
-      "ms": {
-       "doc_count": 0
       },
       "tm": {
        "doc_count_error_upper_bound": 0,
@@ -8473,6 +8487,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -8616,6 +8631,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -9710,7 +9726,13 @@
          "index_uuid": "<index_uuid>"
         }
        }
-      ]
+      ],
+      "caused_by": {
+       "type": "query_shard_exception",
+       "reason": "No mapping found for [no_such_field] in order to sort on",
+       "index": "${i1}",
+       "index_uuid": "<index_uuid>"
+      }
      },
      "status": 400
     }

@@ -2290,53 +2290,13 @@
    {
     "method": "POST",
     "path": "/${i1}/_search",
-    "status": 200,
-    "response": {
-     "took": "<took>",
-     "timed_out": false,
-     "_shards": {
-      "total": 1,
-      "successful": 1,
-      "skipped": 0,
-      "failed": 0
-     },
-     "hits": {
-      "total": {
-       "value": 1,
-       "relation": "eq"
-      },
-      "max_score": null,
-      "hits": [
-       {
-        "_index": "${i1}",
-        "_id": "1",
-        "_score": null,
-        "_source": {
-         "kw_no_idx": "secret-token",
-         "kw_neither": "raw-blob",
-         "kw_no_dv": "searchable",
-         "txt_no_idx": "plain text",
-         "ord": 1
-        },
-        "sort": [
-         1,
-         "1"
-        ]
-       }
-      ]
-     }
-    }
-   },
-   {
-    "method": "POST",
-    "path": "/${i1}/_search",
     "status": 400,
     "response": {
      "error": {
       "root_cause": [
        {
         "type": "query_shard_exception",
-        "reason": "failed to create query: Cannot search on field [kw_neither] since it is both not indexed, and does not have doc_values enabled.",
+        "reason": "failed to create query: Cannot search on field [kw_no_idx] since it is not indexed.",
         "index": "${i1}",
         "index_uuid": "<index_uuid>"
        }
@@ -2352,12 +2312,51 @@
         "node": "<node>",
         "reason": {
          "type": "query_shard_exception",
-         "reason": "failed to create query: Cannot search on field [kw_neither] since it is both not indexed, and does not have doc_values enabled.",
+         "reason": "failed to create query: Cannot search on field [kw_no_idx] since it is not indexed.",
          "index": "${i1}",
          "index_uuid": "<index_uuid>",
          "caused_by": {
           "type": "illegal_argument_exception",
-          "reason": "Cannot search on field [kw_neither] since it is both not indexed, and does not have doc_values enabled."
+          "reason": "Cannot search on field [kw_no_idx] since it is not indexed."
+         }
+        }
+       }
+      ]
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "query_shard_exception",
+        "reason": "failed to create query: Cannot search on field [kw_neither] since it is not indexed.",
+        "index": "${i1}",
+        "index_uuid": "<index_uuid>"
+       }
+      ],
+      "type": "search_phase_execution_exception",
+      "reason": "all shards failed",
+      "phase": "query",
+      "grouped": true,
+      "failed_shards": [
+       {
+        "shard": 0,
+        "index": "${i1}",
+        "node": "<node>",
+        "reason": {
+         "type": "query_shard_exception",
+         "reason": "failed to create query: Cannot search on field [kw_neither] since it is not indexed.",
+         "index": "${i1}",
+         "index_uuid": "<index_uuid>",
+         "caused_by": {
+          "type": "illegal_argument_exception",
+          "reason": "Cannot search on field [kw_neither] since it is not indexed."
          }
         }
        }
@@ -7395,16 +7394,16 @@
     "path": "/_alias/${a1}",
     "status": 200,
     "response": {
-     "${i1}": {
-      "aliases": {
-       "${a1}": {}
-      }
-     },
      "${i2}": {
       "aliases": {
        "${a1}": {
         "is_write_index": true
        }
+      }
+     },
+     "${i1}": {
+      "aliases": {
+       "${a1}": {}
       }
      }
     }
@@ -7611,7 +7610,7 @@
         "number_of_replicas": "1",
         "uuid": "<uuid>",
         "version": {
-         "created": "136407927"
+         "created": "136397827"
         }
        }
       }
@@ -9543,7 +9542,7 @@
         "number_of_replicas": "1",
         "uuid": "<uuid>",
         "version": {
-         "created": "136407927"
+         "created": "136397827"
         }
        }
       }

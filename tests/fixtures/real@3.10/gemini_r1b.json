@@ -72,7 +72,7 @@
         "number_of_replicas": "1",
         "uuid": "<uuid>",
         "version": {
-         "created": "136407927"
+         "created": "137317927"
         }
        }
       }
@@ -924,12 +924,12 @@
        "value": 1,
        "relation": "eq"
       },
-      "max_score": 0.69315,
+      "max_score": 1.0,
       "hits": [
        {
         "_index": "${i1}",
         "_id": "2",
-        "_score": 0.69315,
+        "_score": 1.0,
         "_source": {
          "num_first": "200",
          "str_first": 999
@@ -1208,6 +1208,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -1327,7 +1328,11 @@
       "reason": "failed to parse field [s] of type [short] in document with id '4'. Preview of field's value: '32768'",
       "caused_by": {
        "type": "input_coercion_exception",
-       "reason": "Numeric value (32768) out of range of Java short\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); line: 1, column: 12]"
+       "reason": "Numeric value (32768) out of range of `short` (-32768 - 32767)\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #11]",
+       "caused_by": {
+        "type": "input_coercion_exception",
+        "reason": "Numeric value (32768) out of range of `short` (-32768 - 32767)\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #11]"
+       }
       }
      },
      "status": 400
@@ -1349,7 +1354,11 @@
       "reason": "failed to parse field [i] of type [integer] in document with id '5'. Preview of field's value: '2147483648'",
       "caused_by": {
        "type": "input_coercion_exception",
-       "reason": "Numeric value (2147483648) out of range of int (-2147483648 - 2147483647)\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); line: 1, column: 17]"
+       "reason": "Numeric value (2147483648) out of range of `int` (-2147483648 - 2147483647)\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #16]",
+       "caused_by": {
+        "type": "input_coercion_exception",
+        "reason": "Numeric value (2147483648) out of range of `int` (-2147483648 - 2147483647)\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #16]"
+       }
       }
      },
      "status": 400
@@ -1518,8 +1527,12 @@
       "type": "mapper_parsing_exception",
       "reason": "failed to parse field [flag] of type [boolean] in document with id '7'. Preview of field's value: '1'",
       "caused_by": {
-       "type": "json_parse_exception",
-       "reason": "Current token (VALUE_NUMBER_INT) not of boolean type\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); line: 1, column: 11]"
+       "type": "input_coercion_exception",
+       "reason": "Current token (VALUE_NUMBER_INT) not of boolean type\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #10]",
+       "caused_by": {
+        "type": "input_coercion_exception",
+        "reason": "Current token (VALUE_NUMBER_INT) not of boolean type\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #10]"
+       }
       }
      },
      "status": 400
@@ -4253,6 +4266,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -4292,6 +4306,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -4473,6 +4488,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -4597,6 +4613,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -4778,8 +4795,11 @@
       "hits": []
      },
      "aggregations": {
-      "cd": {
-       "value": 0
+      "a": {
+       "value": null
+      },
+      "mn": {
+       "value": null
       },
       "st": {
        "count": 0,
@@ -4788,11 +4808,8 @@
        "avg": null,
        "sum": 0.0
       },
-      "mn": {
-       "value": null
-      },
-      "a": {
-       "value": null
+      "cd": {
+       "value": 0
       },
       "s": {
        "value": 0.0
@@ -4813,6 +4830,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -4828,15 +4846,15 @@
       "hits": []
      },
      "aggregations": {
+      "a": {
+       "value": 15.0
+      },
       "st": {
        "count": 2,
        "min": 10.0,
        "max": 20.0,
        "avg": 15.0,
        "sum": 30.0
-      },
-      "a": {
-       "value": 15.0
       },
       "s": {
        "value": 30.0
@@ -4851,6 +4869,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -4866,15 +4885,15 @@
       "hits": []
      },
      "aggregations": {
+      "a": {
+       "value": null
+      },
       "st": {
        "count": 0,
        "min": null,
        "max": null,
        "avg": null,
        "sum": 0.0
-      },
-      "a": {
-       "value": null
       },
       "s": {
        "value": 0.0
@@ -5021,6 +5040,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -5194,6 +5214,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -5353,6 +5374,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -5555,6 +5577,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -5755,6 +5778,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -5902,6 +5926,7 @@
     "response": {
      "took": "<took>",
      "timed_out": false,
+     "terminated_early": true,
      "_shards": {
       "total": 1,
       "successful": 1,
@@ -6142,7 +6167,17 @@
          }
         }
        }
-      ]
+      ],
+      "caused_by": {
+       "type": "query_shard_exception",
+       "reason": "failed to create query: For input string: \"not_an_int\"",
+       "index": "${i1}",
+       "index_uuid": "<index_uuid>",
+       "caused_by": {
+        "type": "number_format_exception",
+        "reason": "For input string: \"not_an_int\""
+       }
+      }
      },
      "status": 400
     }
@@ -6181,7 +6216,19 @@
          }
         }
        }
-      ]
+      ],
+      "caused_by": {
+       "type": "parse_exception",
+       "reason": "failed to parse date field [not-a-date] with format [strict_date_optional_time||epoch_millis]: [failed to parse date field [not-a-date] with format [strict_date_optional_time||epoch_millis]]",
+       "caused_by": {
+        "type": "illegal_argument_exception",
+        "reason": "failed to parse date field [not-a-date] with format [strict_date_optional_time||epoch_millis]",
+        "caused_by": {
+         "type": "date_time_parse_exception",
+         "reason": "Failed to parse with all enclosed parsers"
+        }
+       }
+      }
      },
      "status": 400
     }
@@ -6589,7 +6636,7 @@
     "path": "/${i1}/_search",
     "status": 405,
     "response": {
-     "error": "Incorrect HTTP method for uri [/${i1}/_search] and method [DELETE], allowed: [GET, POST]",
+     "error": "Incorrect HTTP method for uri [/${i1}/_search] and method [DELETE], allowed: [POST, GET]",
      "status": 405
     }
    },
@@ -6616,7 +6663,7 @@
     "path": "/${i1}",
     "status": 405,
     "response": {
-     "error": "Incorrect HTTP method for uri [/${i1}] and method [POST], allowed: [GET, HEAD, DELETE, PUT]",
+     "error": "Incorrect HTTP method for uri [/${i1}] and method [POST], allowed: [PUT, HEAD, GET, DELETE]",
      "status": 405
     }
    },
@@ -6625,7 +6672,7 @@
     "path": "/${i1}/_mapping",
     "status": 405,
     "response": {
-     "error": "Incorrect HTTP method for uri [/${i1}/_mapping] and method [DELETE], allowed: [GET, POST, PUT]",
+     "error": "Incorrect HTTP method for uri [/${i1}/_mapping] and method [DELETE], allowed: [PUT, POST, GET]",
      "status": 405
     }
    }

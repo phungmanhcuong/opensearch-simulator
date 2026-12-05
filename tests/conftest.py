@@ -15,13 +15,16 @@ from opensearch_simulator import Simulator  # noqa: E402
 FIX = HERE / "fixtures"
 
 
+VERSIONS = ("2.18", "2.19", "3.10")
+
+
 def scenario_files() -> list:
-    return sorted(p.name for p in (FIX / "real").glob("*.json"))
+    return sorted(p.name for p in (FIX / "real@3.10").glob("*.json"))
 
 
-def replay(scenario: dict) -> dict:
-    """Run one scenario in a fresh simulator and return its masked recording."""
-    return oslab.mask(oslab.run(scenario, Simulator().request))
+def replay(scenario: dict, version: str = "3.10") -> dict:
+    """Run one scenario in a fresh simulator of a version and return its masked recording."""
+    return oslab.mask(oslab.run(scenario, Simulator(version=version).request))
 
 
 def load(kind: str, name: str) -> list:
