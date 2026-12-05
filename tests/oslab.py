@@ -15,7 +15,7 @@ import uuid
 
 PREFIX = "simtest-"
 VOLATILE = {"took", "uuid", "creation_date", "provided_name", "index_uuid", "node", "line", "col", "_scroll_id", "pit_id",
-            "creation_time"}
+            "creation_time", "index.creation_date", "index.uuid"}   # the last two: settings shown with flat_settings
 GLOBAL_PATHS = ("/_bulk", "/_mget", "/_msearch", "/_refresh", "/_analyze", "/_aliases", "/_reindex", "/_cluster/health",
                 "/", "/_search/scroll", "/_search/point_in_time", "/_search")   # /_search only with a point in time (see run)
 OWNED_PATHS = ("_alias", "_index_template", "_cat/indices", "_cat/count", "_cat/aliases")     # /<these>/<a name of the scenario>

@@ -455,10 +455,18 @@ class Index:
 
 RELEASES = {"2.18": ("2.18.0", "9.12.0"), "2.19": ("2.19.8", "9.12.3"), "3.10": ("3.10.1", "10.6.0")}   # recorded
 CREATED = {"2.18": "136397827", "2.19": "136408627", "3.10": "137317927"}        # index.version.created, recorded
-# 405 "allowed:" lists: each version names the methods in its own order (recorded); the key is 2.19's order
-ALLOWED = {"POST, GET": {"2.18": "GET, POST"},
-           "HEAD, DELETE, PUT, GET": {"2.18": "DELETE, GET, HEAD, PUT", "3.10": "PUT, HEAD, GET, DELETE"},
-           "POST, PUT, GET": {"2.18": "GET, PUT, POST", "3.10": "PUT, POST, GET"}}
+# 405 "allowed:" lists: each version names a set of methods in its own order (recorded)
+ALLOWED = {
+    "2.18": {"GET POST": "GET, POST", "DELETE GET HEAD PUT": "DELETE, GET, HEAD, PUT", "POST PUT": "PUT, POST",
+             "GET POST PUT": "GET, PUT, POST", "GET HEAD": "GET, HEAD", "GET PUT": "GET, PUT"},
+    "2.19": {"GET POST": "POST, GET", "DELETE GET HEAD PUT": "HEAD, DELETE, PUT, GET", "POST PUT": "POST, PUT",
+             "GET POST PUT": "POST, PUT, GET", "GET HEAD": "HEAD, GET", "GET PUT": "PUT, GET"},
+    "3.10": {"GET POST": "POST, GET", "DELETE GET HEAD PUT": "PUT, HEAD, GET, DELETE", "POST PUT": "PUT, POST",
+             "GET POST PUT": "PUT, POST, GET", "GET HEAD": "HEAD, GET", "GET PUT": "PUT, GET"}}
+# APIs right after an index name whose wrong methods are refused before anything else is looked at
+INDEX_APIS = {"_search": "GET, POST", "_count": "GET, POST", "_msearch": "GET, POST", "_refresh": "GET, POST",
+              "_settings": "GET, PUT", "_mapping": "GET, POST, PUT", "_close": "POST", "_open": "POST",
+              "_delete_by_query": "POST", "_update_by_query": "POST", "_mget": "GET, POST", "_doc": "POST"}
 
 
 def sloppy_freq(tokens: list, words: list, slop: int) -> float:
@@ -576,8 +584,8 @@ class Engine(More):
         if not members or name in self.indexes:
             return name
         chosen = [i for i, opt in members.items() if opt.get("is_write_index")]
-        if len(members) == 1 and not chosen:
-            return next(iter(members))
+        if len(members) == 1 and not chosen and next(iter(members.values())).get("is_write_index") is not False:
+            return next(iter(members))                # one index: the write index unless it was turned off
         if len(chosen) != 1:
             raise bad(f"no write index is defined for alias [{name}]. The write index may be explicitly disabled using "
                       "is_write_index=false or the alias points to multiple indices without one being designated as a write index")
@@ -920,6 +928,10 @@ class Engine(More):
             return 200, {n: {"mappings": ix.mapping()} for n, ix in sorted(self.indexes.items())}
         return None
 
+    # defaults that differ between versions, shown by include_defaults (2.x, 3.x)
+    DEFAULTS = {False: {"query.max_nested_depth": "2147483647", "mapping.depth.limit": "20"},
+                True: {"query.max_nested_depth": "20", "mapping.depth.limit": "20", "derived_source.enabled": "false"}}
+
     def _settings(self, ix: Index) -> dict:
         return {"replication": {"type": "DOCUMENT"}, "number_of_shards": "1", "provided_name": ix.name,
                 "creation_date": str(ix.created), "number_of_replicas": str(getattr(ix, "replicas", 1)), "uuid": ix.uuid,
@@ -965,7 +977,7 @@ class Engine(More):
                     if fnmatch.fnmatchcase(a, expression)]
         else:
             rows = [{"health": "yellow", "status": "close" if ix.closed else "open", "index": ix.name, "uuid": ix.uuid, "pri": "1",
-                     "rep": "1", "docs.count": str(len(ix.docs)), "docs.deleted": "0", "store.size": "1kb", "pri.store.size": "1kb"}
+                     "rep": str(getattr(ix, "replicas", 1)), "docs.count": str(len(ix.docs)), "docs.deleted": "0", "store.size": "1kb", "pri.store.size": "1kb"}
                     for ix in sorted((self.indexes[n] for n in self.indexes if any(
                         fnmatch.fnmatchcase(n, p) or n in self.aliases.get(p, {}) for p in expression.split(","))), key=lambda i: i.name)]
         if params.get("s"):
@@ -1097,6 +1109,18 @@ class Engine(More):
         return {"tokens": out}
 
     def _route(self, method, parts, params, body, trailing) -> tuple:
+        if len(parts) >= 2 and not parts[0].startswith("_") and not parts[1].startswith("_") or (
+                len(parts) == 3 and parts[1] == "_mapping" and method in ("PUT", "POST")):
+            f = Failure(400, "", "")                    # a type name in the path: removed in 2.0, no route
+            uri = "/" + "/".join(parts) + ("/" if trailing else "")
+            f.body = lambda index=None: {"error": f"no handler found for uri [{uri}] and method [{method}]"}
+            raise f
+        if parts == ["_bulk"] and method not in ("POST", "PUT"):
+            raise self._method(method, parts, "POST, PUT")
+        if len(parts) == 2 and not parts[0].startswith("_") and parts[1] in INDEX_APIS and \
+                method not in INDEX_APIS[parts[1]].split(", ") and method != "HEAD" or (
+                len(parts) == 2 and parts[1] == "_doc" and method != "POST"):
+            raise self._method(method, parts, INDEX_APIS[parts[1]], trailing)
         if not parts:
             number, lucene = RELEASES[self.version]
             return 200, {"name": "opensearch-simulator", "cluster_name": "simulator", "version": {
@@ -1163,22 +1187,29 @@ class Engine(More):
         if api == "_settings":
             ix = self._need(name)
             if method == "GET":
-                view = self._settings(ix)
+                def spread(prefix, value, into):
+                    if isinstance(value, dict):
+                        for k, v in value.items():
+                            spread(f"{prefix}.{k}" if prefix else k, v, into)
+                    else:
+                        into[prefix] = value
+                    return into
+                flat = spread("", self._settings(ix), {})
+                defaults = dict(self.DEFAULTS[self.major >= (3, 0)]) if params.get("include_defaults") == "true" else {}
                 if len(parts) > 2:
-                    wanted = parts[2].replace("index.", "", 1)
-                    view = {k: v for k, v in view.items() if fnmatch.fnmatchcase(k, wanted)}
-                if params.get("flat_settings") == "true":
-                    flat: dict = {}
+                    wanted = [w.replace("index.", "", 1) for w in parts[2].split(",")]
+                    flat = {k: v for k, v in flat.items() if any(fnmatch.fnmatchcase(k, w) for w in wanted)}
+                    defaults = {k: v for k, v in defaults.items() if any(fnmatch.fnmatchcase(k, w) for w in wanted)}
+                defaults = {k: v for k, v in defaults.items() if k not in flat}
 
-                    def spread(prefix, value):
-                        if isinstance(value, dict):
-                            for k, v in value.items():
-                                spread(f"{prefix}.{k}", v)
-                        else:
-                            flat[prefix] = value
-                    spread("index", view)
-                    return 200, {ix.name: {"settings": dict(sorted(flat.items()))}}
-                return 200, {ix.name: {"settings": {"index": view}}}
+                def shown(items):
+                    if params.get("flat_settings") == "true":
+                        return {"index." + k: v for k, v in sorted(items.items())}
+                    return {"index": self._nest(items)} if items else {}
+                out = {"settings": shown(flat)}
+                if params.get("include_defaults") == "true":
+                    out["defaults"] = shown(defaults)
+                return 200, {ix.name: out}
             if method == "PUT":
                 given = (body or {}).get("index", (body or {}).get("settings", body or {}))
                 given = {k.replace("index.", "", 1): v for k, v in (given.get("index", given) if isinstance(given, dict) else {}).items()}
@@ -1302,7 +1333,8 @@ class Engine(More):
         raise NotSimulated(f"{method} /{'/'.join(parts)} is not simulated")
 
     def _method(self, method, parts, allowed, trailing=False) -> Failure:
-        allowed = ALLOWED.get(allowed, {}).get(self.version, allowed)
+        key = " ".join(sorted(m.strip() for m in allowed.split(",")))
+        allowed = ALLOWED[self.version].get(key, allowed)
         f = Failure(405, "", "")
         uri = "/" + "/".join(parts) + ("/" if trailing else "")
         f.body = lambda index=None: {"error": f"Incorrect HTTP method for uri [{uri}] and method [{method}], allowed: "
@@ -1335,12 +1367,24 @@ class Engine(More):
         template = self._template_for(name)
         mappings = copy.deepcopy(template.get("mappings") or {})
         given = body.get("mappings") or {}
+        known = {"properties", "dynamic", "_source", "_routing", "_meta", "dynamic_templates", "date_detection",
+                 "numeric_detection", "dynamic_date_formats", "enabled", "_field_names", "_all", "derived"}
+        if len(given) == 1 and next(iter(given)) not in known and isinstance(next(iter(given.values())), dict):
+            raise bad("The mapping definition cannot be nested under a type")
         mappings.setdefault("properties", {}).update(copy.deepcopy(given.get("properties") or {}))
         for key, value in given.items():
             if key != "properties":
                 mappings[key] = value
         self._check_types(mappings.get("properties") or {})
         self._check_version_mapping(mappings.get("properties") or {})
+        for source in (body.get("settings") or {},):
+            flat = source.get("index", source) if isinstance(source, dict) else {}
+            private = [k for k in (flat if isinstance(flat, dict) else {}) if k.replace("index.", "", 1) in
+                       ("version.created", "uuid", "creation_date", "provided_name")]
+            if private:
+                raise Failure(400, "validation_exception", "Validation Failed: " + "".join(
+                    f"{n}: private index setting [index.{k.replace('index.', '', 1)}] can not be set explicitly;"
+                    for n, k in enumerate(private, 1)))
         for source in (template.get("settings") or {}, body.get("settings") or {}):
             flat = source.get("index", source) if isinstance(source, dict) else {}
             for key in flat if isinstance(flat, dict) else {}:
@@ -1761,6 +1805,9 @@ class Engine(More):
                 mapped = ix.field(field) if isinstance(field, str) and field != "boost" else None
                 old = self.major < (2, 19) and mapped is not None and mapped.get("type") == "keyword" and \
                     name in ("term", "terms", "match", "match_phrase")     # 2.18: no doc-values fallback for these
+                if mapped is not None and mapped.get("index") is False and mapped.get("doc_values") is False and \
+                        mapped.get("type") not in ("keyword", "text", "boolean"):
+                    return {}                           # a number or date neither indexed nor in doc values: no hits
                 if mapped is not None and mapped.get("index") is False and (
                         mapped.get("doc_values") is False or mapped.get("type") == "text" or old):
                     why = f"Cannot search on field [{field}] since it is " + (

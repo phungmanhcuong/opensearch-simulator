@@ -1771,13 +1771,13 @@
     "response": {
      "${i1}-auto": {
       "settings": {
-       "index.creation_date": "1796498056916",
+       "index.creation_date": "<index.creation_date>",
        "index.max_result_window": "5000",
        "index.number_of_replicas": "1",
        "index.number_of_shards": "1",
        "index.provided_name": "${i1}-auto",
        "index.replication.type": "DOCUMENT",
-       "index.uuid": "LUj9SLPpQuqgcoguTqQhoA",
+       "index.uuid": "<index.uuid>",
        "index.version.created": "136408627"
       }
      }
@@ -1859,13 +1859,13 @@
     "response": {
      "${i1}-explicit": {
       "settings": {
-       "index.creation_date": "1796498057812",
+       "index.creation_date": "<index.creation_date>",
        "index.max_result_window": "2000",
        "index.number_of_replicas": "1",
        "index.number_of_shards": "1",
        "index.provided_name": "${i1}-explicit",
        "index.replication.type": "DOCUMENT",
-       "index.uuid": "H7QS5frHQKqT4Xr_QDPU8w",
+       "index.uuid": "<index.uuid>",
        "index.version.created": "136408627"
       }
      }
@@ -7833,12 +7833,12 @@
     "response": {
      "${i1}": {
       "settings": {
-       "index.creation_date": "1796498116077",
+       "index.creation_date": "<index.creation_date>",
        "index.number_of_replicas": "1",
        "index.number_of_shards": "1",
        "index.provided_name": "${i1}",
        "index.replication.type": "DOCUMENT",
-       "index.uuid": "50eZs3aqRuysYs05nDaV4Q",
+       "index.uuid": "<index.uuid>",
        "index.verified_before_close": "true",
        "index.version.created": "136408627"
       }
@@ -8023,14 +8023,14 @@
     "response": {
      "${i1}": {
       "settings": {
-       "index.creation_date": "1796498119284",
+       "index.creation_date": "<index.creation_date>",
        "index.mapping.total_fields.limit": "3",
        "index.max_result_window": "100",
        "index.number_of_replicas": "1",
        "index.number_of_shards": "1",
        "index.provided_name": "${i1}",
        "index.replication.type": "DOCUMENT",
-       "index.uuid": "2YWzTnKgTkCjKK5AMSZ1Hg",
+       "index.uuid": "<index.uuid>",
        "index.version.created": "136408627"
       }
      }

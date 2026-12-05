@@ -625,7 +625,8 @@ class More:
             return out
         if name == "nested":
             path = spec.get("path")
-            limit = int(ix.settings.get("query.max_nested_depth", 20)) if hasattr(ix, "settings") else 20
+            limit = int(ix.settings.get("query.max_nested_depth", 20 if self.major >= (3, 0) else 2 ** 31 - 1)) \
+                if hasattr(ix, "settings") else 20
 
             def depth(q) -> int:
                 if isinstance(q, dict):
