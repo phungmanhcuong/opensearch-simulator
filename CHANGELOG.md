@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- From the recordings of OpenSearch 2.19.1: sibling bucket pipelines (`sum_bucket`, `avg_bucket`, `max_bucket`,
+  `min_bucket`) skip empty buckets by default and name keys by `key_as_string`; aggregations see only hits above
+  `min_score`; `query_string` ranges may mix brackets (`[10 TO 20}`); an index takes `number_of_replicas` from its
+  settings or template, which write answers show in `_shards.total`.
+
 ## [0.2.1] - 2026-12-05
 
 ### Fixed

@@ -49,7 +49,7 @@ def fuzziness(value, term: str) -> int:
 def parse_query_string(text: str, simple: bool = False):
     """A tree of ("and" | "or", [nodes]), ("not", node), ("term", field, text), ("phrase", field, text),
     ("prefix", field, text), ("range", field, {bounds}), ("exists", field)."""
-    tokens = re.findall(r'[\w.*]+:\[[^\]]*\]|[\w.*]+:\{[^}]*\}|"[^"]*"|\(|\)|\[[^\]]*\]|\{[^}]*\}|&&|\|\||[^\s()"]+', text)
+    tokens = re.findall(r'[\w.*]+:[\[{][^\]}]*[\]}]|"[^"]*"|\(|\)|[\[{][^\]}]*[\]}]|&&|\|\||[^\s()"]+', text)   # [a TO b} mixes
     at = 0
 
     def peek():
@@ -952,7 +952,10 @@ class More:
                 continue
             first, _, metric = str(opt.get("buckets_path", "")).partition(">")
             values = []
-            for b in (out.get(first) or {}).get("buckets") or []:
+            gaps = opt.get("gap_policy", "skip")
+            buckets = [b for b in (out.get(first) or {}).get("buckets") or []
+                       if b["doc_count"] or gaps != "skip"]            # gap_policy skip: empty buckets are left out
+            for b in buckets:
                 v = b["doc_count"] if metric in ("", "_count") else (b.get(metric) or {}).get("value")
                 if v is not None:
                     values.append(float(v))
@@ -962,7 +965,7 @@ class More:
                 out[name] = {"value": sum(values) / len(values) if values else None}
             else:
                 best = (max if kind == "max_bucket" else min)(values) if values else None
-                keys = [str(b.get("key")) for b in (out.get(first) or {}).get("buckets") or []
+                keys = [str(b.get("key_as_string", b.get("key"))) for b in buckets
                         if (b["doc_count"] if metric in ("", "_count") else (b.get(metric) or {}).get("value")) == best]
                 out[name] = {"value": best, "keys": keys if best is not None else []}
 

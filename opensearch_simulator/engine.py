@@ -870,7 +870,7 @@ class Engine(More):
 
     def _settings(self, ix: Index) -> dict:
         return {"replication": {"type": "DOCUMENT"}, "number_of_shards": "1", "provided_name": ix.name,
-                "creation_date": str(ix.created), "number_of_replicas": "1", "uuid": ix.uuid,
+                "creation_date": str(ix.created), "number_of_replicas": str(getattr(ix, "replicas", 1)), "uuid": ix.uuid,
                 "version": {"created": "136407927"}, **ix.settings, **({"analysis": self._texts(ix.analysis)} if ix.analysis else {})}
 
     @staticmethod
@@ -1278,6 +1278,8 @@ class Engine(More):
         self.indexes[name] = ix
         for source in (template.get("settings") or {}, body.get("settings") or {}):
             flat = source.get("index", source) if isinstance(source, dict) else {}
+            if isinstance(flat, dict) and flat.get("number_of_replicas", flat.get("index.number_of_replicas")) is not None:
+                ix.replicas = int(flat.get("number_of_replicas", flat.get("index.number_of_replicas")))
             ix.settings.update({k.replace("index.", "", 1): str(v).lower() if isinstance(v, bool) else str(v) for k, v in flat.items()
                                 if k.replace("index.", "", 1) not in ("number_of_shards", "number_of_replicas", "analysis")})
         for alias, opt in {**(template.get("aliases") or {}), **(body.get("aliases") or {})}.items():
@@ -1369,7 +1371,7 @@ class Engine(More):
         ix.docs[doc_id] = {"source": source, "version": version, "seq": ix.seq, "order": ix.order, "fields": fields,
                            "nested": getattr(ix, "last_nested", {})}
         return {"_index": ix.name, "_id": doc_id, "_version": version, "result": "updated" if old else "created",
-                "_shards": dict(WRITE_SHARDS), "_seq_no": ix.seq, "_primary_term": 1}
+                "_shards": {**WRITE_SHARDS, "total": 1 + getattr(ix, "replicas", 1)}, "_seq_no": ix.seq, "_primary_term": 1}
 
     @staticmethod
     def _refreshed(out: dict, params: dict) -> dict:
@@ -1455,7 +1457,7 @@ class Engine(More):
         version = forced if forced is not None else ix.versions.get(doc_id, 0) + 1
         ix.versions[doc_id] = version
         out = {"_index": ix.name, "_id": doc_id, "_version": version, "result": "deleted" if found else "not_found",
-               "_shards": dict(WRITE_SHARDS), "_seq_no": ix.seq, "_primary_term": 1}
+               "_shards": {**WRITE_SHARDS, "total": 1 + getattr(ix, "replicas", 1)}, "_seq_no": ix.seq, "_primary_term": 1}
         return (200 if found else 404), self._refreshed(out, params)
 
     def _update(self, ix: Index, doc_id: str, body: dict, params: dict) -> tuple:
@@ -2010,8 +2012,9 @@ class Engine(More):
             listed = [(i, s) for i, s in matched if i in keep]
         else:
             listed = matched
-        if body.get("min_score") is not None:
+        if body.get("min_score") is not None:            # aggregations also see only hits above min_score
             listed = [(i, s) for i, s in listed if s >= body["min_score"]]
+            matched = [(i, s) for i, s in matched if s >= body["min_score"]]
         sort = body.get("sort")
         sort = [sort] if isinstance(sort, (str, dict)) else sort
         specs, unmapped = [], set()
