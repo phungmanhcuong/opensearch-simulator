@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-06
+
+### Added
+- `Simulator(version="2.18" | "2.19" | "3.10")`, default 3.10. Every rule comes from recordings of OpenSearch 2.18.0,
+  2.19.8 and 3.10.1 ([versions](docs/versions.md)): Lucene 10 BM25 and keyword term scores, `terminated_early`,
+  sorting, `exists` totals, `max_score` and t-digest percentiles of 3.x; 405 method orders; created versions;
+  `cardinality` `execution_hint`, the `template` query, `skip_list`, terms lookup by query, `derived_source`,
+  `max_nested_depth`, JSON nesting limits and wildcard `doc_values`, each from the version that has it.
+- Field types `wildcard`, `match_only_text` and `unsigned_long`; sloppy phrases; `multi_match` `tie_breaker`;
+  terms lookup; `_msearch` with a point in time; typed paths and removed parameters refused as the node does.
+
+### Fixed
+- Found by the 0.3.0 rounds: `missing` on metric aggregations; internal versioning refused; bulk id limit and
+  per-item concurrency; `_mget` source filters and closed indexes; by-query `max_docs`, `sort` and `conflicts`;
+  closed indexes; alias `is_hidden`; templates checked after composition; a disabled `_source`; mixed dynamic
+  arrays; `nested` inside `nested`; unknown index settings; `"dynamic": "true"` shown.
+
+
 ### Fixed
 - From the recordings of OpenSearch 2.19.1: sibling bucket pipelines (`sum_bucket`, `avg_bucket`, `max_bucket`,
   `min_bucket`) skip empty buckets by default and name keys by `key_as_string`; aggregations see only hits above

@@ -28,7 +28,8 @@ the documentation: every response in the test suite was recorded from a real Ope
 | | |
 |---|---|
 | 🔌 **Any HTTP client** | `with Simulator() as sim:` gives a `sim.url`; `opensearch-py`, `requests`, `curl` work unchanged |
-| 🎯 **Recorded from real OpenSearch** | Scenarios run on OpenSearch 2.19.1, kept as fixtures; the tests replay every one |
+| 🎯 **Recorded from real OpenSearch** | Scenarios run on OpenSearch 2.18, 2.19 and 3.10, kept as fixtures; the tests replay every one on each version |
+| 🔢 **Pick the version** | `Simulator(version="2.18" \| "2.19" \| "3.10")`: scores, errors and defaults of that version ([versions](docs/versions.md)) |
 | 📐 **Real BM25 scores** | Term statistics, field lengths as Lucene stores them, boosts, `bool` sums: the same `_score` and order |
 | 🧩 **Query DSL and aggregations** | `match`, `term`, `range`, `bool`, `multi_match`, `query_string`, `nested`, `function_score`, fuzzy and prefix queries; `terms`, `date_histogram`, `composite`, `top_hits`, percentiles and pipeline aggregations |
 | 🔤 **Analysis** | Custom analyzers, normalizers, `edge_ngram` for autocomplete, stop words, `asciifolding`; `_analyze` |
@@ -113,17 +114,17 @@ Details: [how it works](docs/how-it-works.md) and [what real OpenSearch does](do
 ## How close is it to real OpenSearch?
 
 <!-- scores -->
-Held-out scenarios (40 scenarios, 283 requests; the engine was frozen before they were written and not changed after):
+Held-out scenarios (37 scenarios, 238 requests; the engine was frozen before they were written and not changed after):
 
 | | opensearch-simulator |
 |---|---|
-| Scenarios that agree with real OpenSearch | 31 of 40 |
-| Requests with the same outcome (success, or the same error) | 99.6% |
-| Requests with the same outcome and the same result | 95.4% |
+| Scenarios that agree with real OpenSearch | 25 of 37 |
+| Requests with the same outcome (success, or the same error) | 98.7% |
+| Requests with the same outcome and the same result | 91.6% |
 <!-- /scores -->
 
 > [!NOTE]
-> On a held-out file written to break it (40 scenarios that each combine several features), version 0.1.0 agreed on 22 scenarios and this version on 31 of a new file, with 99.6% of the single requests answered with the same status. Not simulated: scripts in searches, suggesters, geo, k-NN, stemmers and synonyms, cluster administration; scores of n-gram fields and of prefix, fuzzy and query-string queries are approximate. See [limits](docs/limits.md).
+> On held-out files written to break it, version 0.1.0 agreed on 22 of 40 scenarios, 0.2.0 on 31 of 40, and 0.3.0 on 25 to 27 of 37 (OpenSearch 3.10, 2.18 and 2.19), with 98.3% to 98.7% of the single requests answered with the same status. Not simulated: scripts in searches, suggesters, geo, k-NN, stemmers and synonyms, cluster administration; scores of n-gram fields and of prefix, fuzzy and query-string queries are approximate. See [limits](docs/limits.md).
 
 ## Documentation
 

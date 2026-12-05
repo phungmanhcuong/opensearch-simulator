@@ -723,7 +723,18 @@ class More:
         from .engine import Index
         view, owner = Index("", {}), {}
         view.properties = ix.properties
+        def count(obj, rest: str) -> int:
+            """How many objects a nested path below this object holds."""
+            at = [obj]
+            for part in rest.split("."):
+                nxt = []
+                for x in at:
+                    v = x.get(part) if isinstance(x, dict) else None
+                    nxt += [y for y in (v if isinstance(v, list) else [v]) if isinstance(y, dict)]
+                at = nxt
+            return len(at)
         for i in ids:
+            deeper = {p_: list(v) for p_, v in (ix.docs[i].get("nested") or {}).items() if p_.startswith(path + ".")}
             for n, fields in enumerate((ix.docs[i].get("nested") or {}).get(path) or []):
                 key = f"{i}\x00{path}\x00{n}"
                 found = ix.docs[i]["source"]
@@ -733,6 +744,12 @@ class More:
                 view.docs[key] = {"source": found[n] if n < len(found) and isinstance(found[n], dict) else {},
                                   "fields": fields, "version": 1, "seq": 0, "order": 0, "_id": ix.docs[i].get("_id", i),
                                   "_index": ix.docs[i].get("_index", ix.name), "offset": n}
+                own = {}                                  # the nested objects inside this one, for a nested query in it
+                for sub, items in deeper.items():
+                    take = count(view.docs[key]["source"], sub[len(path) + 1:])
+                    own[sub], deeper[sub] = items[:take], items[take:]
+                if own:
+                    view.docs[key]["nested"] = own
                 owner[key] = i
         return view, owner
 

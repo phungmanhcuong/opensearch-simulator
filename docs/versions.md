@@ -48,17 +48,32 @@ The recordings are in `tests/fixtures/real@2.18`, `real@2.19` and `real@3.10`.
 
 ## How close each version is
 
-Each existing file was scored once on every version before the fixes it led to. That first run is stored in the
-lab's `first_runs/opensearch.json`, at engine commit cedf077.
+Each file was scored once on every version before the fixes it led to; that first run is kept in the lab
+(`first_runs/opensearch.json`). The files written before 0.3.0 had their first run on the versions at cedf077.
 
-| File | 2.18 first / after | 2.19 first / after | 3.10 first / after |
+| File | 2.18 first / now | 2.19 first / now | 3.10 first / now |
 |---|---|---|---|
 | base (11) | 10 / 11 | 10 / 11 | 4 / 11 |
-| features_0_2 (11) | 6 / 8 | 7 / 8 | 3 / 8 |
+| features_0_2 (11) | 6 / 9 | 7 / 9 | 3 / 9 |
 | gemini_r1a (40) | 39 / 39 | 39 / 39 | 12 / 39 |
-| gemini_r1b (39) | 34 / 35 | 34 / 35 | 22 / 35 |
-| gemini_r2a (39) | 31 / 32 | 32 / 32 | 30 / 32 |
-| gemini_r2b (40) | 33 / 33 | 33 / 33 | 22 / 33 |
+| gemini_r1b (39) | 34 / 37 | 34 / 37 | 22 / 37 |
+| gemini_r2a (39) | 31 / 36 | 32 / 36 | 30 / 36 |
+| gemini_r2b (40) | 33 / 34 | 33 / 34 | 22 / 35 |
 | holdout_a (40) | 36 / 37 | 37 / 37 | 19 / 37 |
 | holdout_b (40) | 33 / 36 | 34 / 36 | 21 / 36 |
 | more_0_2 (4) | 3 / 4 | 3 / 4 | 0 / 4 |
+| p4_os_r1a (39) | 21 / 37 | 22 / 38 | 21 / 37 |
+| p4_os_r1b (36) | 10 / 36 | 10 / 36 | 11 / 36 |
+| p4_os_r2a (38) | 16 / 34 | 16 / 34 | 16 / 34 |
+
+## Held-out file
+
+37 scenarios no fix had seen, recorded on all three versions and scored once with the engine frozen (ee04014):
+
+| Version | Scenarios that agree | Requests with the same outcome | Same answer |
+|---|---|---|---|
+| 2.18 | 26 of 37 | 98.3% | 92.4% |
+| 2.19 | 27 of 37 | 98.3% | 93.3% |
+| 3.10 | 25 of 37 | 98.7% | 91.6% |
+
+The misses are listed in [limits](limits.md). Fixes made after that score do not change these numbers.

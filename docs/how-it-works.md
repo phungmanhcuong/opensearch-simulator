@@ -18,7 +18,7 @@ A `bool` query adds the scores of its `must` and matching `should` clauses; `fil
 ## From real OpenSearch to tests
 
 1. A **scenario** is data: a list of HTTP requests (`tests/fixtures/scenarios`).
-2. It is run once on a **real OpenSearch 2.19.1 node** and the answers are recorded (`tests/fixtures/real`), with
+2. It is run once on **real OpenSearch 2.18.0, 2.19.8 and 3.10.1 nodes** and the answers are recorded (`tests/fixtures/real@<version>`), with
    index names replaced by placeholders and timings, node ids and index ids removed.
 3. `tests/test_real.py` sends every scenario to a fresh simulator and compares status, body and scores.
 

@@ -210,6 +210,7 @@ class Index:
         self.created = int(time.time() * 1000)
         self.properties: dict = spread(copy.deepcopy((mappings or {}).get("properties") or {}))
         self.dynamic = (mappings or {}).get("dynamic", True)      # true, false or "strict"
+        self.dynamic_given = "dynamic" in (mappings or {})        # a dynamic written in the mapping is shown
         self._normalise(self.properties)
         self.docs: dict = {}            # id -> {"source", "version", "seq", "order", "fields"}
         self.versions: dict = {}        # id -> last version, also of deleted documents
@@ -283,7 +284,8 @@ class Index:
                          "properties": ordered(v["properties"])}
                 out[k] = v
             return out
-        head = {} if self.dynamic is True or str(self.dynamic).lower() == "true" else {"dynamic": str(self.dynamic).lower()}
+        head = {} if (self.dynamic is True or str(self.dynamic).lower() == "true") and not getattr(
+            self, "dynamic_given", False) else {"dynamic": str(self.dynamic).lower()}
         return {**head, "properties": ordered(self.properties)} if self.properties or head else {}
 
     def _dynamic(self, value):
@@ -1289,6 +1291,16 @@ class Engine(More):
             if method == "PUT":
                 given = (body or {}).get("index", (body or {}).get("settings", body or {}))
                 given = {k.replace("index.", "", 1): v for k, v in (given.get("index", given) if isinstance(given, dict) else {}).items()}
+                known = ("number_of_replicas", "refresh_interval", "max_result_window", "max_inner_result_window",
+                         "mapping.", "blocks.", "analysis.", "query.", "routing.", "max_", "highlight.", "search.",
+                         "default_pipeline", "final_pipeline", "number_of_shards", "codec", "derived_source.",
+                         "version.", "uuid", "creation_date", "provided_name", "hidden", "auto_expand_replicas",
+                         "translog.", "merge.", "sort.", "store.", "unassigned.", "priority", "knn", "plugins.",
+                         "replication.", "requests.", "gc_deletes", "shard.", "write.", "similarity.", "verified_before_close")
+                unknown = [k for k in given if not k.startswith(known)]
+                if unknown:
+                    raise bad(f"unknown setting [index.{unknown[0]}] please check that any required plugins are installed, "
+                              "or check the breaking changes documentation for removed settings")
                 private = [k for k in given if k in ("version.created", "uuid", "creation_date", "provided_name")]
                 if private:
                     raise Failure(400, "settings_exception" if self.major >= (3, 0) else "illegal_argument_exception",
@@ -2546,8 +2558,8 @@ class Engine(More):
         inner["hits"] = hits
         out = {"took": 1, "timed_out": False, "_shards": dict(SHARDS), "hits": inner}
         if body.get("terminate_after"):
-            if size == 0 and aggs and "total" in inner and inner["total"]["relation"] == "eq":
-                inner["total"]["value"] = every               # size 0 with aggregations: hits.total counts them all
+            if size == 0 and "total" in inner and inner["total"]["relation"] == "eq":
+                inner["total"]["value"] = every               # size 0: hits.total counts every match
             out = {"took": 1, "timed_out": False, "terminated_early": reached, "_shards": dict(SHARDS), "hits": inner}
         elif self.major >= (3, 0) and aggs and size == 0 and body.get("query") != {"match_none": {}} and \
                 not ('"terms"' in json.dumps(body.get("query")) and '"path"' in json.dumps(body.get("query"))) and \

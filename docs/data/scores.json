@@ -2,7 +2,7 @@
  "name": "opensearch-simulator",
  "unit": "requests",
  "real": "real OpenSearch",
- "real_detail": "version 2.19.1, the official Docker image, one node, default settings",
+ "real_detail": "versions 2.18.0, 2.19.8 and 3.10.1, the official Docker images, one node, default settings; the numbers below are of 3.10 (the default), docs/versions.md has each version",
  "error_note": " type and HTTP status",
  "result_note": "the response body is the same: documents, totals, sort values, aggregations, and `_score` to five significant digits (timings, node and index ids aside)",
  "footer": "No other emulator is compared here: the usual alternative is a real OpenSearch container.",
@@ -15,7 +15,12 @@
    "steps": 108,
    "agree": 11,
    "outcome": 1.0,
-   "values": 1.0
+   "values": 1.0,
+   "first": {
+    "agree": 4,
+    "outcome": 1.0,
+    "values": 0.778
+   }
   },
   {
    "file": "features_0_2.json",
@@ -23,13 +28,13 @@
    "held_out": false,
    "scenarios": 11,
    "steps": 296,
-   "agree": 8,
-   "outcome": 0.993243,
-   "values": 0.986486,
+   "agree": 9,
+   "outcome": 0.993,
+   "values": 0.99,
    "first": {
-    "agree": 0,
-    "outcome": 0.51,
-    "values": 0.348
+    "agree": 3,
+    "outcome": 0.993,
+    "values": 0.905
    }
   },
   {
@@ -40,11 +45,11 @@
    "steps": 255,
    "agree": 39,
    "outcome": 1.0,
-   "values": 0.996078,
+   "values": 0.996,
    "first": {
-    "agree": 21,
-    "outcome": 0.98,
-    "values": 0.859
+    "agree": 12,
+    "outcome": 1.0,
+    "values": 0.6859999999999999
    }
   },
   {
@@ -53,13 +58,13 @@
    "held_out": false,
    "scenarios": 39,
    "steps": 230,
-   "agree": 36,
+   "agree": 37,
    "outcome": 1.0,
-   "values": 0.986957,
+   "values": 0.991,
    "first": {
-    "agree": 27,
-    "outcome": 0.909,
-    "values": 0.87
+    "agree": 22,
+    "outcome": 0.987,
+    "values": 0.909
    }
   },
   {
@@ -68,13 +73,13 @@
    "held_out": false,
    "scenarios": 39,
    "steps": 346,
-   "agree": 32,
+   "agree": 36,
    "outcome": 1.0,
-   "values": 0.976879,
+   "values": 0.991,
    "first": {
-    "agree": 11,
-    "outcome": 0.876,
-    "values": 0.763
+    "agree": 30,
+    "outcome": 1.0,
+    "values": 0.971
    }
   },
   {
@@ -83,13 +88,13 @@
    "held_out": false,
    "scenarios": 40,
    "steps": 205,
-   "agree": 33,
+   "agree": 35,
    "outcome": 1.0,
-   "values": 0.965854,
+   "values": 0.976,
    "first": {
-    "agree": 17,
-    "outcome": 0.956,
-    "values": 0.82
+    "agree": 22,
+    "outcome": 1.0,
+    "values": 0.873
    }
   },
   {
@@ -99,27 +104,27 @@
    "scenarios": 40,
    "steps": 261,
    "agree": 37,
-   "outcome": 0.996169,
-   "values": 0.977011,
+   "outcome": 0.996,
+   "values": 0.977,
    "first": {
-    "agree": 22,
-    "outcome": 0.962,
-    "values": 0.866
+    "agree": 19,
+    "outcome": 0.996,
+    "values": 0.851
    }
   },
   {
    "file": "holdout_b.json",
    "label": "Held-out for 0.2.0 (written by Gemini, scored once)",
-   "held_out": true,
+   "held_out": false,
    "scenarios": 40,
    "steps": 283,
-   "agree": 31,
-   "outcome": 0.996466,
-   "values": 0.954064,
+   "agree": 36,
+   "outcome": 1.0,
+   "values": 0.982,
    "first": {
-    "agree": 31,
-    "outcome": 0.996,
-    "values": 0.954
+    "agree": 21,
+    "outcome": 1.0,
+    "values": 0.894
    }
   },
   {
@@ -133,9 +138,64 @@
    "values": 1.0,
    "first": {
     "agree": 0,
-    "outcome": 0.556,
-    "values": 0.274
+    "outcome": 0.993,
+    "values": 0.948
    }
+  },
+  {
+   "file": "p4_os_r1a.json",
+   "label": "0.3.0 version round 1a: scoring and aggregations across versions (Gemini)",
+   "held_out": false,
+   "scenarios": 39,
+   "steps": 201,
+   "agree": 37,
+   "outcome": 1.0,
+   "values": 0.985,
+   "first": {
+    "agree": 21,
+    "outcome": 0.94,
+    "values": 0.821
+   }
+  },
+  {
+   "file": "p4_os_r1b.json",
+   "label": "0.3.0 version round 1b: mappings, settings and errors across versions (Gemini)",
+   "held_out": false,
+   "scenarios": 36,
+   "steps": 180,
+   "agree": 36,
+   "outcome": 1.0,
+   "values": 1.0,
+   "first": {
+    "agree": 11,
+    "outcome": 0.733,
+    "values": 0.65
+   }
+  },
+  {
+   "file": "p4_os_r2a.json",
+   "label": "0.3.0 version round 2a: writes and index management across versions (Gemini)",
+   "held_out": false,
+   "scenarios": 38,
+   "steps": 291,
+   "agree": 34,
+   "outcome": 0.9790000000000001,
+   "values": 0.9590000000000001,
+   "first": {
+    "agree": 16,
+    "outcome": 0.938,
+    "values": 0.8320000000000001
+   }
+  },
+  {
+   "file": "p4_os_h1.json",
+   "label": "0.3.0 held-out (Gemini; scored once, engine frozen at ee04014)",
+   "held_out": true,
+   "scenarios": 37,
+   "steps": 238,
+   "agree": 25,
+   "outcome": 0.987,
+   "values": 0.9159999999999999
   }
  ]
 }

@@ -1,7 +1,5 @@
 import json
 import sys
-
-sys.setrecursionlimit(20000)          # a recorded scenario holds JSON nested 1000+ deep
 from pathlib import Path
 
 import pytest
@@ -15,6 +13,7 @@ import oslab  # noqa: E402
 from opensearch_simulator import Simulator  # noqa: E402
 
 FIX = HERE / "fixtures"
+sys.setrecursionlimit(20000)          # a recorded scenario holds JSON nested 1000+ deep
 
 
 VERSIONS = ("2.18", "2.19", "3.10")
