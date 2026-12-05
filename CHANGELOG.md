@@ -4,6 +4,30 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-05
+
+### Added
+- Mapping parameters `index`, `doc_values`, `null_value`, `copy_to`, `enabled`, `coerce`, `ignore_above` and
+  `dynamic`, which 0.1.0 accepted and ignored; field names with dots; the `nested` type.
+- Custom analyzers, token filters and normalizers; the built-in `simple`, `whitespace`, `keyword` and `stop`
+  analyzers on fields; `_analyze`.
+- Aliases, index templates, comma lists and wildcards of indexes, `_reindex`, `_msearch`, `_settings`, `_cat`,
+  `_cluster/health`, closed indexes.
+- Scroll and point in time.
+- Queries: `query_string`, `simple_query_string`, `match_phrase_prefix`, `match_bool_prefix`, `fuzzy`, `regexp`,
+  `dis_max`, `nested` with `inner_hits`, `terms_set`, `function_score`, fuzziness in `match`, date math in `range`.
+- Search options: `highlight`, `collapse`, `docvalue_fields`, `fields`, `terminate_after`, `unmapped_type`, source
+  filtering with wildcards, `q` and `sort` in the URL, `typed_keys`, `rest_total_hits_as_int`.
+- Aggregations: `date_histogram`, `date_range`, `filters`, `global`, `nested`, `reverse_nested`, `composite`,
+  `top_hits`, `percentiles`, `percentile_ranks`, `extended_stats`, `bucket_sort` and the bucket pipelines.
+- Scripted updates with a subset of Painless; compare-and-set (`if_seq_no`) and external versions.
+- [docs/related.md](docs/related.md): the closest projects and what their issue trackers showed.
+
+### Changed
+- The differences the held-out file of 0.1.0 found were corrected (35 of its 40 scenarios agree now, 22 before): the
+  order in which a request is checked, `_source` in arrays, field patterns, messages of refused documents.
+- An unknown URL parameter of a search is refused with the node's 400.
+
 ## [0.1.0] - 2026-12-05
 
 ### Added
@@ -12,4 +36,5 @@ All notable changes to this project are documented here. The format is based on
   ([comparison](docs/comparison.md)).
 - [docs/real-findings.md](docs/real-findings.md) and [docs/limits.md](docs/limits.md).
 
-[0.1.0]: https://github.com/phungmanhcuong/opensearch-simulator/commits/main
+[0.2.0]: https://github.com/phungmanhcuong/opensearch-simulator/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/phungmanhcuong/opensearch-simulator/releases/tag/v0.1.0
