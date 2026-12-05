@@ -170,10 +170,14 @@ class Index:
         self.uuid = base64.urlsafe_b64encode(os.urandom(16)).decode().rstrip("=")
         self.created = int(time.time() * 1000)
         self.properties: dict = copy.deepcopy((mappings or {}).get("properties") or {})
+        self.dynamic = (mappings or {}).get("dynamic", True)      # true, false or "strict"
+        self._normalise(self.properties)
         self.docs: dict = {}            # id -> {"source", "version", "seq", "order", "fields"}
         self.versions: dict = {}        # id -> last version, also of deleted documents
         self.seq = -1
         self.order = 0
+        self.settings: dict = {}        # index settings set by the caller, as text
+        self.closed = False
 
     # -- mapping
     def field(self, path: str) -> Optional[dict]:
@@ -190,11 +194,38 @@ class Index:
                 return sub
         return spec if spec and "type" in spec else None
 
+    @staticmethod
+    def _normalise(props: dict):
+        """The mapping as the node keeps it: copy_to is a list, an object's dynamic setting is text."""
+        for spec in props.values():
+            if isinstance(spec.get("copy_to"), str):
+                spec["copy_to"] = [spec["copy_to"]]
+            if "dynamic" in spec:
+                spec["dynamic"] = str(spec["dynamic"]).lower()
+            Index._normalise(spec.get("properties") or {})
+
+    def paths(self, props: Optional[dict] = None, prefix: str = "") -> list:
+        """Every field path of the mapping that holds values."""
+        out = []
+        for key, spec in (self.properties if props is None else props).items():
+            if "properties" in spec:
+                out += self.paths(spec["properties"], prefix + key + ".")
+            elif "type" in spec:
+                out.append(prefix + key)
+                out += [f"{prefix}{key}.{sub}" for sub in spec.get("fields") or {}]
+        return out
+
     def mapping(self) -> dict:
         def ordered(props):
-            return {k: ({**v, "properties": ordered(v["properties"])} if "properties" in v else v)
-                    for k, v in sorted(props.items())}
-        return {"properties": ordered(self.properties)} if self.properties else {}
+            out = {}
+            for k, v in sorted(props.items()):
+                if "properties" in v:
+                    v = {**{x: y for x, y in v.items() if x != "properties" and not (x == "type" and y == "object")},
+                         "properties": ordered(v["properties"])}
+                out[k] = v
+            return out
+        head = {} if self.dynamic is True or str(self.dynamic).lower() == "true" else {"dynamic": str(self.dynamic).lower()}
+        return {**head, "properties": ordered(self.properties)} if self.properties or head else {}
 
     def _dynamic(self, value):
         if isinstance(value, bool):
@@ -226,6 +257,8 @@ class Index:
                 elif kind in INTS:
                     if isinstance(value, bool):
                         raise ValueError("bool")
+                    if spec.get("coerce") is False and (isinstance(value, str) or (isinstance(value, float) and value != int(value))):
+                        raise ValueError(value)
                     if isinstance(value, str) and not re.fullmatch(r"[+-]?\d+(\.\d+)?([eE][+-]?\d+)?", value.strip()):
                         raise ValueError(value)
                     number = value if isinstance(value, int) else int(float(value))
@@ -270,14 +303,45 @@ class Index:
                               f"document with id '{doc_id}'. Preview of field's value: '{shown}'", cause=cause) from None
             for sub, sub_spec in (spec.get("fields") or {}).items():
                 put(f"{path}.{sub}", sub_spec, value)
+            for target in spec.get("copy_to") or []:
+                found = self._find(staged, target)
+                if found is not None and "type" in found:
+                    put(target, {k: v for k, v in found.items() if k != "copy_to"}, value)
 
-        def walk(obj: dict, props: dict, prefix: str):
+        def expand(obj: dict) -> dict:
+            """{"a.b": 1} is the object {"a": {"b": 1}} when it is indexed."""
+            out: dict = {}
+            for key, value in obj.items():
+                value = [expand(v) if isinstance(v, dict) else v for v in value] if isinstance(value, list) else \
+                    expand(value) if isinstance(value, dict) else value
+                parts, at = key.split("."), out
+                for part in parts[:-1]:
+                    at = at.setdefault(part, {})
+                    if not isinstance(at, dict):
+                        raise Failure(400, "mapper_parsing_exception", f"object mapping for [{part}] tried to parse "
+                                      f"field [{part}] as object, but found a concrete value")
+                if isinstance(at.get(parts[-1]), dict) and isinstance(value, dict):
+                    at[parts[-1]].update(value)
+                else:
+                    at[parts[-1]] = value
+            return out
+
+        def walk(obj: dict, props: dict, prefix: str, dynamic):
             for key, value in obj.items():
                 path = prefix + key
-                values = value if isinstance(value, list) else [value]
-                values = [v for v in values if v is not None]
                 spec = props.get(key)
+                if spec is not None and spec.get("enabled") is False:
+                    continue                                  # kept in _source, not looked at
+                values = value if isinstance(value, list) else [value]
+                if spec is not None and "null_value" in spec:
+                    values = [spec["null_value"] if v is None else v for v in values]
+                values = [v for v in values if v is not None]
                 for v in values:
+                    if spec is None and str(dynamic).lower() == "strict":
+                        raise Failure(400, "strict_dynamic_mapping_exception", "mapping set to strict, dynamic introduction "
+                                      f"of [{key}] within [{prefix.rstrip('.') or '_doc'}] is not allowed")
+                    if spec is None and str(dynamic).lower() == "false":
+                        break
                     if isinstance(v, dict):
                         if spec is None:
                             spec = {"properties": {}}
@@ -285,7 +349,7 @@ class Index:
                         if "properties" not in spec:
                             raise Failure(400, "mapper_parsing_exception", f"object mapping for [{path}] tried to parse "
                                           "field [" + key + "] as object, but found a concrete value")
-                        walk(v, spec["properties"], path + ".")
+                        walk(v, spec["properties"], path + ".", spec.get("dynamic", dynamic))
                         continue
                     if spec is None:
                         spec = self._dynamic(v)
@@ -298,14 +362,26 @@ class Index:
                     put(path, spec, v)
 
         staged = copy.deepcopy(self.properties)
-        walk(source, staged, "")
+        walk(expand(source), staged, "", self.dynamic)
         self.properties = staged
         return fields
+
+    @staticmethod
+    def _find(props: dict, path: str) -> Optional[dict]:
+        spec = None
+        for part in path.split("."):
+            spec = (props or {}).get(part)
+            if spec is None:
+                return None
+            props = spec.get("properties")
+        return spec
 
 
 class Engine:
     def __init__(self):
         self.indexes: dict = {}
+        self.aliases: dict = {}         # alias -> {index name: {"filter": ..., "is_write_index": ...}}
+        self.templates: dict = {}       # name -> index template body
 
     # ------------------------------------------------------------------------------------------- routing
     def request(self, method: str, path: str, body=None) -> tuple:
@@ -326,17 +402,346 @@ class Engine:
             if parts and not parts[0].startswith("_"):
                 index = self.indexes.get(parts[0])
             status, answer = self._route(method, parts, params, body, trailing)
+            if params.get("filter_path") and isinstance(answer, dict):
+                answer = self._filter_path(answer, params["filter_path"].split(","))
         except Failure as f:
             status, answer = f.status, f.body(index)
         if method == "HEAD":
             answer = None
         return status, answer
 
+    @staticmethod
+    def _filter_path(answer: dict, patterns: list) -> dict:
+        def cut(value, path):
+            if not isinstance(value, dict):
+                return value if any(fnmatch.fnmatchcase(path, p) or fnmatch.fnmatchcase(path, p + ".*") for p in patterns) else None
+            out = {}
+            for k, v in value.items():
+                sub = f"{path}.{k}" if path else k
+                n = len(sub.split("."))
+                if any(fnmatch.fnmatchcase(sub, ".".join(p.split(".")[:n])) for p in patterns):
+                    kept = v if any(fnmatch.fnmatchcase(sub, p) for p in patterns) else cut(v, sub)
+                    if kept is not None and kept != {}:
+                        out[k] = kept
+            return out
+        return cut(answer, "")
+
+    def _missing(self, name: str, kind: str = "index_or_alias") -> Failure:
+        return Failure(404, "index_not_found_exception", f"no such index [{name}]", **{
+            "index": name, "resource.id": name, "resource.type": kind, "index_uuid": "_na_"})
+
     def _need(self, name: str) -> Index:
-        if name not in self.indexes:
-            raise Failure(404, "index_not_found_exception", f"no such index [{name}]", **{
-                "index": name, "resource.id": name, "resource.type": "index_or_alias", "index_uuid": "_na_"})
-        return self.indexes[name]
+        """The one index a name stands for: an index, or an alias of exactly one index."""
+        if name in self.indexes:
+            return self.indexes[name]
+        members = self.aliases.get(name)
+        if members:
+            if len(members) > 1:
+                raise bad(f"alias [{name}] has more than one index associated with it [{', '.join(sorted(members, reverse=True))}], "
+                          "can't execute a single index op")
+            return self.indexes[next(iter(members))]
+        raise self._missing(name)
+
+    def _write_index(self, name: str) -> str:
+        """Where a document written to this name goes."""
+        members = self.aliases.get(name)
+        if not members or name in self.indexes:
+            return name
+        chosen = [i for i, opt in members.items() if opt.get("is_write_index")]
+        if len(members) == 1 and not chosen:
+            return next(iter(members))
+        if len(chosen) != 1:
+            raise bad(f"no write index is defined for alias [{name}]. The write index may be explicitly disabled using "
+                      "is_write_index=false or the alias points to multiple indices without one being designated as a write index")
+        return chosen[0]
+
+    def _resolve(self, expression: str, params: dict) -> list:
+        """[(Index, filter or None)] for index names, aliases, wildcards and comma lists."""
+        out, seen = [], set()
+        lenient = params.get("ignore_unavailable") in ("true", "")
+
+        def add(name, flt=None):
+            if name not in seen:
+                seen.add(name)
+                out.append((self.indexes[name], flt))
+
+        for part in expression.split(","):
+            if part in ("_all", "*") or "*" in part:
+                pattern = "*" if part == "_all" else part
+                for name in sorted(self.indexes):
+                    if fnmatch.fnmatchcase(name, pattern):
+                        add(name)
+                for alias, members in self.aliases.items():
+                    if fnmatch.fnmatchcase(alias, pattern):
+                        for name, opt in members.items():
+                            add(name, opt.get("filter"))
+            elif part in self.indexes:
+                add(part)
+            elif part in self.aliases:
+                for name, opt in self.aliases[part].items():
+                    add(name, opt.get("filter"))
+            elif not lenient:
+                raise self._missing(part)
+        for ix, _ in out:
+            if ix.closed:
+                raise Failure(400, "index_closed_exception", "closed", index=ix.name, index_uuid=ix.uuid)
+        return out
+
+    def _target(self, expression: str, params: dict) -> tuple:
+        """(Index to search, extra filter): one index as it is; several as one index of all their documents."""
+        found = self._resolve(expression, params)
+        if len(found) == 1:
+            return found[0]
+        merged = Index("", {})
+        merged.parts = len(found)
+        for ix, flt in found:
+            self._merge_mapping(merged, ix.properties)
+            allowed = None if flt is None else set(self._query(ix, flt))
+            for doc_id, doc in ix.docs.items():
+                if allowed is None or doc_id in allowed:
+                    merged.docs[f"{ix.name}\x00{doc_id}"] = {**doc, "_index": ix.name, "_id": doc_id}
+        return merged, None
+
+    def _run_search(self, expression: str, body: dict, params: dict) -> dict:
+        ix, flt = self._target(expression, params)
+        if flt is not None:
+            body = {**body, "query": {"bool": {"must": [body.get("query") or {"match_all": {}}], "filter": [flt]}}}
+        out = self._search(ix, body, params)
+        parts = getattr(ix, "parts", 1)
+        out["_shards"] = {"total": parts, "successful": parts, "skipped": 0, "failed": 0}
+        return out
+
+    # ------------------------------------------------------------------------------------------- aliases, templates
+    def _alias_view(self, names: list, wanted: Optional[str] = None) -> dict:
+        out = {}
+        for name in names:
+            mine = {a: {k: v for k, v in members[name].items() if v is not None}
+                    for a, members in self.aliases.items() if name in members and (wanted is None or fnmatch.fnmatchcase(a, wanted))}
+            if mine or wanted is None:
+                out[name] = {"aliases": mine}
+        return out
+
+    def _alias_actions(self, body: dict) -> tuple:
+        staged = copy.deepcopy(self.aliases)
+        drop = []
+        for action in (body or {}).get("actions") or []:
+            (verb, spec), = action.items()
+            names = spec.get("indices") or [spec.get("index")]
+            aliases = spec.get("aliases") or [spec.get("alias")]
+            for name in names:
+                if name not in self.indexes:
+                    raise self._missing(name)
+                if verb == "remove_index":
+                    drop.append(name)
+                    continue
+                for alias in aliases:
+                    if verb == "add":
+                        if alias in self.indexes:
+                            raise Failure(400, "invalid_alias_name_exception", f"Invalid alias name [{alias}]: an index or data "
+                                          "stream exists with the same name as the alias", index=name)
+                        staged.setdefault(alias, {})[name] = {"filter": spec.get("filter"), "is_write_index": spec.get("is_write_index")}
+                    elif verb == "remove":
+                        if name not in staged.get(alias, {}):
+                            f = Failure(404, "aliases_not_found_exception", f"aliases [{alias}] missing")
+                            f.extra = {"resource.type": "aliases", "resource.id": alias}
+                            raise f
+                        del staged[alias][name]
+                    else:
+                        raise bad(f"[alias_action] unknown field [{verb}]")
+        self.aliases = {a: m for a, m in staged.items() if m}
+        for name in drop:
+            self._drop_index(name)
+        return 200, {"acknowledged": True}
+
+    def _drop_index(self, name: str):
+        del self.indexes[name]
+        for members in self.aliases.values():
+            members.pop(name, None)
+        self.aliases = {a: m for a, m in self.aliases.items() if m}
+
+    def _template_for(self, name: str) -> dict:
+        """What index templates give a new index: mappings, settings, aliases."""
+        best = None
+        for tpl in self.templates.values():
+            if any(fnmatch.fnmatchcase(name, p) for p in tpl.get("index_patterns") or []):
+                if best is None or tpl.get("priority", 0) > best.get("priority", 0):
+                    best = tpl
+        return copy.deepcopy((best or {}).get("template") or {})
+
+    def _global(self, method, parts, params, body) -> Optional[tuple]:
+        """Requests that do not start with an index name."""
+        head = parts[0]
+        if head == "_aliases" and method == "POST":
+            return self._alias_actions(body or {})
+        if head in ("_alias", "_aliases") and method in ("GET", "HEAD"):
+            wanted = parts[1] if len(parts) > 1 else None
+            view = self._alias_view(sorted(self.indexes), wanted)
+            if wanted is not None and not view:
+                f = Failure(404, "", "")
+                f.body = lambda index=None: {"error": f"alias [{wanted}] missing", "status": 404}
+                raise f
+            return 200, view
+        if head == "_index_template":
+            name = parts[1] if len(parts) > 1 else None
+            if method in ("PUT", "POST") and name:
+                tpl = copy.deepcopy(body or {})
+                settings = (tpl.get("template") or {}).get("settings")
+                if settings is not None:
+                    flat = settings.get("index", {k.replace("index.", "", 1): v for k, v in settings.items()})
+                    tpl["template"]["settings"] = {"index": {k: str(v) for k, v in flat.items()}}
+                tpl.setdefault("composed_of", [])
+                self.templates[name] = tpl
+                return 200, {"acknowledged": True}
+            if method in ("GET", "HEAD"):
+                found = [n for n in self.templates if name is None or fnmatch.fnmatchcase(n, name)]
+                if name is not None and not found:
+                    raise Failure(404, "resource_not_found_exception", f"index template matching [{name}] not found")
+                return 200, {"index_templates": [{"name": n, "index_template": self.templates[n]} for n in found]}
+            if method == "DELETE" and name:
+                if name not in self.templates:
+                    raise Failure(404, "index_template_missing_exception", f"index_template [{name}] missing")
+                del self.templates[name]
+                return 200, {"acknowledged": True}
+        if head == "_msearch" and method in ("GET", "POST"):
+            return self._msearch(None, body, params)
+        if head == "_search" and method in ("GET", "POST"):
+            return 200, self._run_search("_all", body or {}, params)
+        if head == "_count" and method in ("GET", "POST"):
+            return self._count("_all", body or {}, params)
+        if head == "_reindex" and method == "POST":
+            return self._reindex(body or {}, params)
+        if head == "_analyze" and method in ("GET", "POST"):
+            return 200, self._analyze(None, body or {})
+        if head == "_cluster" and parts[1:2] == ["health"]:
+            n = len(self.indexes)
+            return 200, {"cluster_name": "simulator", "status": "yellow" if n else "green", "timed_out": False, "number_of_nodes": 1,
+                         "number_of_data_nodes": 1, "discovered_master": True, "discovered_cluster_manager": True,
+                         "active_primary_shards": n, "active_shards": n, "relocating_shards": 0, "initializing_shards": 0,
+                         "unassigned_shards": n, "delayed_unassigned_shards": 0, "number_of_pending_tasks": 0,
+                         "number_of_in_flight_fetch": 0, "task_max_waiting_in_queue_millis": 0,
+                         "active_shards_percent_as_number": 50.0 if n else 100.0}
+        if head == "_cat" and len(parts) > 1 and parts[1] in ("indices", "count", "aliases"):
+            return 200, self._cat(parts[1], parts[2] if len(parts) > 2 else "*", params)
+        if head == "_settings" and method == "GET":
+            return 200, {n: {"settings": {"index": self._settings(ix)}} for n, ix in sorted(self.indexes.items())}
+        if head == "_mapping" and method == "GET":
+            return 200, {n: {"mappings": ix.mapping()} for n, ix in sorted(self.indexes.items())}
+        return None
+
+    def _settings(self, ix: Index) -> dict:
+        return {"replication": {"type": "DOCUMENT"}, "number_of_shards": "1", "provided_name": ix.name,
+                "creation_date": str(ix.created), "number_of_replicas": "1", "uuid": ix.uuid,
+                "version": {"created": "136407927"}, **ix.settings}
+
+    def _cat(self, what: str, expression: str, params: dict) -> list:
+        if params.get("format") != "json":
+            raise NotSimulated("_cat answers are simulated with format=json only")
+        if what == "count":
+            rows = [{"epoch": str(int(time.time())), "timestamp": time.strftime("%H:%M:%S", time.gmtime()),
+                     "count": str(sum(len(ix.docs) for ix, _ in self._resolve(expression, params)))}]
+        elif what == "aliases":
+            rows = [{"alias": a, "index": n, "filter": "*" if opt.get("filter") else "-", "routing.index": "-",
+                     "routing.search": "-", "is_write_index": str(opt.get("is_write_index")).lower() if opt.get("is_write_index") is not None else "-"}
+                    for a, members in sorted(self.aliases.items()) for n, opt in sorted(members.items())
+                    if fnmatch.fnmatchcase(a, expression)]
+        else:
+            rows = [{"health": "yellow", "status": "close" if ix.closed else "open", "index": ix.name, "uuid": ix.uuid, "pri": "1",
+                     "rep": "1", "docs.count": str(len(ix.docs)), "docs.deleted": "0", "store.size": "1kb", "pri.store.size": "1kb"}
+                    for ix in sorted((self.indexes[n] for n in self.indexes if any(
+                        fnmatch.fnmatchcase(n, p) or n in self.aliases.get(p, {}) for p in expression.split(","))), key=lambda i: i.name)]
+        if params.get("s"):
+            key = params["s"].split(":")[0]
+            rows.sort(key=lambda r: r.get(key, ""), reverse=params["s"].endswith(":desc"))
+        if params.get("h"):
+            rows = [{k: r[k] for k in params["h"].split(",") if k in r} for r in rows]
+        return rows
+
+    def _count(self, expression: str, body: dict, params: dict) -> tuple:
+        for key in body:
+            if key != "query":
+                raise parsing(f"request does not support [{key}]")
+        query = body.get("query")
+        if params.get("q") is not None:
+            query = {"query_string": {"query": params["q"], **({"default_field": params["df"]} if params.get("df") else {}),
+                                      **({"default_operator": params["default_operator"]} if params.get("default_operator") else {})}}
+        ix, flt = self._target(expression, params)
+        if flt is not None:
+            query = {"bool": {"must": [query or {"match_all": {}}], "filter": [flt]}}
+        parts = getattr(ix, "parts", 1)
+        return 200, {"count": len(self._matching(ix, query)), "_shards": {"total": parts, "successful": parts, "skipped": 0, "failed": 0}}
+
+    def _msearch(self, default: Optional[str], body, params: dict) -> tuple:
+        if isinstance(body, str):
+            lines = [json.loads(line) for line in body.splitlines() if line.strip()]
+        else:
+            lines = list(body or [])
+        responses = []
+        for head, search in zip(lines[::2], lines[1::2]):
+            target = head.get("index") or default or "_all"
+            target = ",".join(target) if isinstance(target, list) else target
+            try:
+                responses.append({**self._run_search(target, search or {}, {}), "status": 200})
+            except Failure as f:
+                if f.kind == "parsing_exception":
+                    raise                                   # a body that cannot be parsed fails the whole request
+                responses.append({"error": f.body()["error"], "status": f.status})
+        return 200, {"took": 1, "responses": responses}
+
+    def _reindex(self, body: dict, params: dict) -> tuple:
+        source, dest = body.get("source") or {}, body.get("dest") or {}
+        src = source.get("index")
+        ix, flt = self._target(",".join(src) if isinstance(src, list) else src, {})
+        query = source.get("query")
+        if flt is not None:
+            query = {"bool": {"must": [query or {"match_all": {}}], "filter": [flt]}}
+        target = self._auto(self._write_index(dest["index"]))
+        create = dest.get("op_type") == "create"
+        out = {"took": 1, "timed_out": False, "total": 0, "updated": 0, "created": 0, "deleted": 0, "batches": 0,
+               "version_conflicts": 0, "noops": 0, "retries": {"bulk": 0, "search": 0}, "throttled_millis": 0,
+               "requests_per_second": -1.0, "throttled_until_millis": 0, "failures": []}
+        for key, _ in self._matching(ix, query):
+            doc = ix.docs[key]
+            doc_id = doc.get("_id", key)
+            out["total"] += 1
+            if create and doc_id in target.docs:
+                out["version_conflicts"] += 1
+                if body.get("conflicts") != "proceed":
+                    out["failures"].append({"index": target.name, "id": doc_id, "cause": {
+                        "type": "version_conflict_engine_exception", "reason": f"[{doc_id}]: version conflict, document already "
+                        f"exists (current version [{target.docs[doc_id]['version']}])", "index": target.name, "shard": "0",
+                        "index_uuid": target.uuid}, "status": 409})
+                continue
+            result = self._store(target, doc_id, copy.deepcopy(doc["source"]))["result"]
+            out[result] += 1
+        out["batches"] = 1 if out["total"] else 0
+        return (409 if out["failures"] else 200), out
+
+    def _analyze(self, ix: Optional[Index], body: dict) -> dict:
+        text = body.get("text")
+        texts = text if isinstance(text, list) else [text]
+        analyzer = body.get("analyzer")
+        if analyzer is None and body.get("field") and ix is not None:
+            spec = ix.field(body["field"]) or {}
+            analyzer = "keyword" if spec.get("type") == "keyword" else spec.get("analyzer", "standard")
+        analyzer = analyzer or "standard"
+        out, position = [], 0
+        for one in texts:
+            one = str(one)
+            if analyzer == "keyword":
+                found = [(one, 0, len(one), "word")]
+            elif analyzer == "whitespace":
+                found = [(m.group(), m.start(), m.end(), "word") for m in re.finditer(r"\S+", one)]
+            elif analyzer == "simple":
+                found = [(m.group().lower(), m.start(), m.end(), "word") for m in re.finditer(r"[^\W\d_]+", one)]
+            elif analyzer == "standard":
+                found = [(m.group().lower(), m.start(), m.end(), "<NUM>" if re.fullmatch(r"[\d.,]+", m.group()) else "<ALPHANUM>")
+                         for m in re.finditer(r"\w+(?:['’.]\w+)*", one)]
+            else:
+                raise NotSimulated(f"analyzer [{analyzer}] is not simulated")
+            for token, start, end, kind in found:
+                out.append({"token": token, "start_offset": start, "end_offset": end, "type": kind, "position": position})
+                position += 1
+        return {"tokens": out}
 
     def _route(self, method, parts, params, body, trailing) -> tuple:
         if not parts:
@@ -349,23 +754,83 @@ class Engine:
         if parts[0] == "_refresh":
             return 200, {"_shards": {"total": 2 * len(self.indexes), "successful": len(self.indexes), "failed": 0}}
         if parts[0].startswith("_"):
+            done = self._global(method, parts, params, body)
+            if done is not None:
+                return done
             raise NotSimulated(f"{method} /{'/'.join(parts)} is not simulated")
         name = parts[0]
         if len(parts) == 1:
             if method == "PUT":
                 return self._create_index(name, body or {})
             if method in ("GET", "HEAD"):
-                ix = self._need(name)
-                return 200, {name: {"aliases": {}, "mappings": ix.mapping(), "settings": {"index": {
-                    "replication": {"type": "DOCUMENT"}, "number_of_shards": "1", "provided_name": name,
-                    "creation_date": str(ix.created), "number_of_replicas": "1", "uuid": ix.uuid,
-                    "version": {"created": "136407927"}}}}}
+                found = [ix for ix, _ in self._resolve(name, params)]
+                if not found and "*" not in name:
+                    raise self._missing(name)
+                return 200, {ix.name: {"aliases": self._alias_view([ix.name])[ix.name]["aliases"], "mappings": ix.mapping(),
+                                       "settings": {"index": self._settings(ix)}} for ix in found}
             if method == "DELETE":
-                self._need(name)
-                del self.indexes[name]
+                for part in name.split(","):
+                    if part in self.aliases and part not in self.indexes:
+                        raise bad(f"The provided expression [{part}] matches an alias, specify the corresponding concrete "
+                                  "indices instead.")
+                    matched = [n for n in self.indexes if fnmatch.fnmatchcase(n, part)] if "*" in part or part == "_all" else [part]
+                    if "*" not in part and part != "_all" and part not in self.indexes:
+                        raise self._missing(part)
+                    for n in matched:
+                        self._drop_index(n)
                 return 200, {"acknowledged": True}
             raise self._method(method, parts, "GET, HEAD, DELETE, PUT")
         api = parts[1]
+        if api in ("_alias", "_aliases"):
+            alias = parts[2] if len(parts) > 2 else None
+            targets = [ix.name for ix, _ in self._resolve(name, params)]
+            if method in ("GET", "HEAD"):
+                view = self._alias_view(targets, alias)
+                if alias is not None and not view:
+                    f = Failure(404, "", "")
+                    f.body = lambda index=None: {"error": f"alias [{alias}] missing", "status": 404}
+                    raise f
+                return 200, view
+            if method in ("PUT", "POST") and alias:
+                return self._alias_actions({"actions": [{"add": {"index": n, "alias": alias, **(body or {})}} for n in targets]})
+            if method == "DELETE" and alias:
+                return self._alias_actions({"actions": [{"remove": {"index": n, "alias": alias}} for n in targets]})
+        if api == "_msearch" and method in ("GET", "POST"):
+            return self._msearch(name, body, params)
+        if api == "_analyze" and method in ("GET", "POST"):
+            return 200, self._analyze(self._need(name), body or {})
+        if api == "_settings":
+            ix = self._need(name)
+            if method == "GET":
+                view = self._settings(ix)
+                if len(parts) > 2:
+                    wanted = parts[2].replace("index.", "", 1)
+                    view = {k: v for k, v in view.items() if fnmatch.fnmatchcase(k, wanted)}
+                return 200, {ix.name: {"settings": {"index": view}}}
+            if method == "PUT":
+                given = (body or {}).get("index", (body or {}).get("settings", body or {}))
+                given = {k.replace("index.", "", 1): v for k, v in (given.get("index", given) if isinstance(given, dict) else {}).items()}
+                fixed = [k for k in given if k in ("number_of_shards", "codec", "routing_partition_size")]
+                if fixed and not ix.closed:
+                    raise bad(f"Can't update non dynamic settings [[{', '.join('index.' + k for k in fixed)}]] for open indices "
+                              f"[[{ix.name}/{ix.uuid}]]")
+                ix.settings.update({k: str(v) for k, v in given.items()})
+                return 200, {"acknowledged": True}
+        if api in ("_close", "_open") and method == "POST":
+            ix = self._need(name)
+            ix.closed = api == "_close"
+            return 200, ({"acknowledged": True, "shards_acknowledged": True, "indices": {ix.name: {"closed": True}}}
+                         if ix.closed else {"acknowledged": True, "shards_acknowledged": True})
+        if api == "_stats":
+            found = [ix for ix, _ in self._resolve(name, params)]
+            one = lambda n: {"docs": {"count": n, "deleted": 0}}       # noqa: E731
+            total = sum(len(ix.docs) for ix in found)
+            return 200, {"_shards": {"total": 2 * len(found), "successful": len(found), "failed": 0},
+                         "_all": {"primaries": one(total), "total": one(total)},
+                         "indices": {ix.name: {"uuid": ix.uuid, "primaries": one(len(ix.docs)), "total": one(len(ix.docs))} for ix in found}}
+        if api in ("_doc", "_create", "_update", "_bulk") and name not in self.indexes and name in self.aliases \
+                and method in ("PUT", "POST"):
+            name = self._write_index(name)
         if api == "_doc" and len(parts) == 2:
             if method != "POST" or trailing:
                 raise self._method(method, parts, "POST", trailing)
@@ -381,7 +846,7 @@ class Engine:
             status, got = self._get(self._need(name), parts[2], params)
             if status == 404:
                 raise Failure(404, "resource_not_found_exception", f"Document not found [{name}]/[{parts[2]}]")
-            return 200, got["_source"]
+            return 200, got.get("_source", {})
         if api == "_update" and len(parts) == 3 and method == "POST":
             upsert = isinstance(body, dict) and ("upsert" in body or body.get("doc_as_upsert"))
             return self._update(self._auto(name) if upsert else self._need(name), parts[2], body or {}, params)
@@ -401,11 +866,9 @@ class Engine:
             self._need(name)
             return 200, {"_shards": WRITE_SHARDS}
         if api == "_search" and method in ("GET", "POST"):
-            return 200, self._search(self._need(name), body or {}, params)
+            return 200, self._run_search(name, body or {}, params)
         if api == "_count" and method in ("GET", "POST"):
-            ix = self._need(name)
-            matched = self._matching(ix, (body or {}).get("query"))
-            return 200, {"count": len(matched), "_shards": SHARDS}
+            return self._count(name, body or {}, params)
         if api == "_delete_by_query" and method == "POST":
             ix = self._need(name)
             if "query" not in (body or {}):
@@ -454,8 +917,25 @@ class Engine:
             raise Failure(400, "invalid_index_name_exception", f"Invalid index name [{name}], must be lowercase"
                           if name != name.lower() else f"Invalid index name [{name}], must not contain the following "
                           "characters [ , \", *, \\, <, |, ,, >, /, ?]", index=name, index_uuid="_na_")
-        self._check_types((body.get("mappings") or {}).get("properties") or {})
-        self.indexes[name] = Index(name, body.get("mappings") or {})
+        if name in self.aliases:
+            raise Failure(400, "invalid_index_name_exception", f"Invalid index name [{name}], already exists as alias",
+                          index=name, index_uuid="_na_")
+        template = self._template_for(name)
+        mappings = copy.deepcopy(template.get("mappings") or {})
+        given = body.get("mappings") or {}
+        mappings.setdefault("properties", {}).update(copy.deepcopy(given.get("properties") or {}))
+        for key, value in given.items():
+            if key != "properties":
+                mappings[key] = value
+        self._check_types(mappings.get("properties") or {})
+        ix = self.indexes[name] = Index(name, mappings)
+        for source in (template.get("settings") or {}, body.get("settings") or {}):
+            flat = source.get("index", source) if isinstance(source, dict) else {}
+            ix.settings.update({k.replace("index.", "", 1): str(v) for k, v in flat.items()
+                                if k.replace("index.", "", 1) not in ("number_of_shards", "number_of_replicas", "analysis")})
+        for alias, opt in {**(template.get("aliases") or {}), **(body.get("aliases") or {})}.items():
+            self.aliases.setdefault(alias, {})[name] = {"filter": (opt or {}).get("filter"),
+                                                        "is_write_index": (opt or {}).get("is_write_index")}
         return 200, {"acknowledged": True, "shards_acknowledged": True, "index": name}
 
     @staticmethod
@@ -480,6 +960,7 @@ class Engine:
             old = props.get(key)
             if old is None:
                 props[key] = copy.deepcopy(spec)
+                Index._normalise({key: props[key]})
             elif "properties" in spec and "properties" in old:
                 Engine._merge_mapping(ix, spec["properties"], old["properties"], prefix + key + ".")
             elif old.get("type") != spec.get("type"):
@@ -528,8 +1009,12 @@ class Engine:
         doc = ix.docs.get(doc_id)
         if doc is None:
             return 404, {"_index": ix.name, "_id": doc_id, "found": False}
-        return 200, {"_index": ix.name, "_id": doc_id, "_version": doc["version"], "_seq_no": doc["seq"],
-                     "_primary_term": 1, "found": True, "_source": doc["source"]}
+        out = {"_index": ix.name, "_id": doc_id, "_version": doc["version"], "_seq_no": doc["seq"], "_primary_term": 1,
+               "found": True}
+        source = self._source(doc["source"], self._source_spec(None, params))
+        if source is not None:
+            out["_source"] = source
+        return 200, out
 
     def _delete(self, ix: Index, doc_id: str, params: dict) -> tuple:
         found = ix.docs.pop(doc_id, None)
@@ -671,7 +1156,7 @@ class Engine:
             return {}
         if name == "ids":
             wanted = {str(v) for v in spec.get("values") or []}
-            return {i: float32(spec.get("boost", 1.0)) for i in ix.docs if i in wanted}
+            return {i: float32(spec.get("boost", 1.0)) for i, d in ix.docs.items() if d.get("_id", i) in wanted}
         if name == "exists":
             field = spec["field"]
             return {i: 1.0 for i, d in ix.docs.items()
@@ -695,11 +1180,15 @@ class Engine:
             return self._match(ix, field, options, phrase=name == "match_phrase")
         if name == "multi_match":
             best: dict = {}
+            listed = []
             for field in spec.get("fields") or []:
-                boost = 1.0
-                if "^" in field:
-                    field, _, b = field.partition("^")
-                    boost = float(b)
+                name_, _, b = field.partition("^")
+                if "*" in name_:                               # a pattern stands for the fields it matches
+                    listed += [(f, float(b) if b else 1.0) for f in ix.paths() if fnmatch.fnmatchcase(f, name_)
+                               and (ix.field(f) or {}).get("type") == "text"]
+                else:
+                    listed.append((name_, float(b) if b else 1.0))
+            for field, boost in listed:
                 for i, s in self._match(ix, field, {"query": spec["query"], "operator": spec.get("operator", "or")},
                                         phrase=spec.get("type") == "phrase").items():
                     best[i] = max(best.get(i, 0.0), float32(s * boost))
@@ -905,6 +1394,9 @@ class Engine:
         kind = spec["type"]
         if kind == "text":
             raise bad(FIELDDATA.format(field), in_search=True)
+        if spec.get("doc_values") is False:
+            raise bad(f"Can't load fielddata on [{field}] because fielddata is unsupported on fields of type [{kind}]. "
+                      "Use doc values instead.", in_search=True)
         values = [v for v in doc["fields"].get(field) or []]
         if not values:
             last = missing in (None, "_last")
@@ -990,7 +1482,7 @@ class Engine:
                 elif field == "_doc":
                     values.append(list(ix.docs).index(i))
                 elif field == "_id":
-                    values.append(i)
+                    values.append(doc.get("_id", i))
                 else:
                     values.append(self._sort_value(ix, doc, field, order, missing))
             rows.append((i, score, values))
@@ -1013,8 +1505,8 @@ class Engine:
         keep_max = plain or body.get("track_scores")
         hits = []
         for i, score, values in page:
-            hit = {"_index": ix.name, "_id": i, "_score": score if scored else None}
-            source = self._source(ix.docs[i]["source"], body.get("_source", params.get("_source")))
+            hit = {"_index": ix.docs[i].get("_index", ix.name), "_id": ix.docs[i].get("_id", i), "_score": score if scored else None}
+            source = self._source(ix.docs[i]["source"], self._source_spec(body.get("_source"), params))
             if source is not None:
                 hit["_source"] = source
             if not plain:
@@ -1052,28 +1544,50 @@ class Engine:
         includes = [includes] if isinstance(includes, str) else includes
         excludes = [excludes] if isinstance(excludes, str) else excludes
 
-        def keep(path: str, leaf: bool) -> bool:
-            if any(fnmatch.fnmatchcase(path, e) for e in excludes):
-                return False
-            if not includes:
-                return True
-            return any(fnmatch.fnmatchcase(path, p) or (not leaf and p.startswith(path + ".")) or
-                       path.startswith(p.rstrip("*").rstrip(".") + ".") for p in includes)
+        def whole(path: str, patterns: list) -> bool:
+            return any(fnmatch.fnmatchcase(path, p) for p in patterns)
 
-        def cut(obj: dict, prefix: str) -> dict:
+        def partly(path: str, patterns: list) -> bool:        # the path leads to something a pattern names
+            n = len(path.split("."))
+            return any(len(p.split(".")) > n and fnmatch.fnmatchcase(path, ".".join(p.split(".")[:n])) for p in patterns)
+
+        def cut(value, path: str, inside: bool):
+            """value under path; inside: an include pattern already took the whole of it."""
+            if isinstance(value, list):
+                out = []
+                for item in value:
+                    if isinstance(item, (dict, list)):
+                        kept = cut(item, path, inside)
+                        if kept is not None:
+                            out.append(kept)
+                    elif inside:
+                        out.append(item)
+                return out if (out or inside) else None
+            if not isinstance(value, dict):
+                return value if inside else None
             out = {}
-            for k, v in obj.items():
-                path = prefix + k
-                if isinstance(v, dict):
-                    if keep(path, False):
-                        sub = cut(v, path + ".") if not any(fnmatch.fnmatchcase(path, p) for p in includes) or excludes else v
-                        if sub or not includes:
-                            out[k] = sub
-                elif keep(path, True):
-                    out[k] = v
-            return out
+            for key, item in value.items():
+                sub = f"{path}.{key}" if path else key
+                if whole(sub, excludes):
+                    continue
+                taken = inside or not includes or whole(sub, includes)
+                if isinstance(item, (dict, list)) and (taken or partly(sub, includes)):
+                    kept = cut(item, sub, taken)
+                    if kept is not None and (kept != {} or taken):
+                        out[key] = kept
+                elif taken:
+                    out[key] = item
+            return out if (out or inside or not includes) else None
 
-        return cut(source, "")
+        return cut(source, "", False) or {}
+
+    @staticmethod
+    def _source_spec(spec, params: dict):
+        """The _source of a body together with _source, _source_includes and _source_excludes of the URL."""
+        if "_source_includes" in params or "_source_excludes" in params:
+            return {"includes": [x for x in params.get("_source_includes", "").split(",") if x],
+                    "excludes": [x for x in params.get("_source_excludes", "").split(",") if x]}
+        return spec if spec is not None else params.get("_source")
 
     # ------------------------------------------------------------------------------------------- aggregations
     METRICS = ("avg", "sum", "min", "max", "value_count", "cardinality", "stats")
