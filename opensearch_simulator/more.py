@@ -1081,7 +1081,11 @@ class More:
                     then, rest = braces(rest)
                     other = None
                     if rest.lstrip().startswith("else"):
-                        other, rest = braces(rest.lstrip()[4:].lstrip())
+                        tail = rest.lstrip()[4:].lstrip()
+                        if re.match(r"if\s*\(", tail):          # else if: the rest of the chain is the other branch
+                            other, rest = chain(tail)
+                        else:
+                            other, rest = braces(tail)
                     if value(cond):
                         run(then)
                     elif other is not None:
@@ -1104,6 +1108,23 @@ class More:
                 if not m or not m.group(3).strip():
                     raise ScriptError("compile error")
                 assign(m.group(1), m.group(2), m.group(3))
+
+        def chain(text: str) -> tuple:
+            """(an if statement with all its else branches, what follows it)"""
+            m = re.match(r"if\s*\(", text)
+            depth, at = 1, m.end()
+            while at < len(text) and depth:
+                depth += {"(": 1, ")": -1}.get(text[at], 0)
+                at += 1
+            _, rest = braces(text[at:].lstrip())
+            while rest.lstrip().startswith("else"):
+                tail = rest.lstrip()[4:].lstrip()
+                if re.match(r"if\s*\(", tail):
+                    _, rest = chain(tail)
+                    break
+                _, rest = braces(tail)
+                break
+            return text[:len(text) - len(rest)], rest
 
         def braces(text: str) -> tuple:
             if not text.startswith("{"):
