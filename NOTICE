@@ -1,0 +1,9 @@
+opensearch-simulator
+Copyright 2026 phungmanhcuong
+
+This project is not affiliated with, endorsed by, or sponsored by the OpenSearch Software Foundation, the Linux
+Foundation, Amazon Web Services, Inc. or Elasticsearch B.V. "OpenSearch" is a trademark of LF Projects, LLC.
+
+tests/fixtures/real/ holds responses recorded from an OpenSearch 2.19.1 node (the official Docker image, default
+settings) for the scenarios in tests/fixtures/scenarios/, with index names, ids of the node and timings removed.
+Scenario files named gemini_*.json and holdout_*.json were written by Google Gemini on request for this project.

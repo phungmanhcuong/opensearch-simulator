@@ -1,0 +1,1978 @@
+[
+ {
+  "name": "index_lifecycle",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "body": {
+        "type": "text"
+       },
+       "tag": {
+        "type": "keyword"
+       },
+       "price": {
+        "type": "float"
+       },
+       "stock": {
+        "type": "boolean"
+       },
+       "day": {
+        "type": "date"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "body": {
+        "type": "text"
+       },
+       "tag": {
+        "type": "keyword"
+       },
+       "price": {
+        "type": "float"
+       },
+       "stock": {
+        "type": "boolean"
+       },
+       "day": {
+        "type": "date"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}"
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}"
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}"
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}"
+   }
+  ]
+ },
+ {
+  "name": "documents",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "body": {
+        "type": "text"
+       },
+       "tag": {
+        "type": "keyword"
+       },
+       "price": {
+        "type": "float"
+       },
+       "stock": {
+        "type": "boolean"
+       },
+       "day": {
+        "type": "date"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "title": "one",
+     "price": 1
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/9"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "title": "uno"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_source/1"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_create/1",
+    "body": {
+     "title": "x"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?refresh=true",
+    "body": {
+     "doc": {
+      "price": 5
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/9",
+    "body": {
+     "doc": {
+      "a": 1
+     }
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_doc/1?refresh=true"
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count"
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}/_doc/1"
+   }
+  ]
+ },
+ {
+  "name": "bulk_and_count",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "body": {
+        "type": "text"
+       },
+       "tag": {
+        "type": "keyword"
+       },
+       "price": {
+        "type": "float"
+       },
+       "stock": {
+        "type": "boolean"
+       },
+       "day": {
+        "type": "date"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "title": "Quick brown fox",
+      "body": "The quick brown fox jumps over the lazy dog",
+      "tag": "animal",
+      "price": 10,
+      "stock": true,
+      "day": "2024-01-05"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "title": "Lazy dog",
+      "body": "A lazy dog sleeps all day long in the sun",
+      "tag": "animal",
+      "price": 25.5,
+      "stock": false,
+      "day": "2024-02-10"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "title": "Brown bread",
+      "body": "Brown bread with butter is a quick breakfast",
+      "tag": "food",
+      "price": 3,
+      "stock": true,
+      "day": "2024-03-15"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "title": "Fox news",
+      "body": "The fox was seen near the farm, quick as ever, fox after fox",
+      "tag": "news",
+      "price": 0,
+      "stock": true,
+      "day": "2024-03-20"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "title": "Empty",
+      "body": "",
+      "tag": "misc",
+      "price": 7
+     }
+    ]
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_count",
+    "body": {
+     "query": {
+      "term": {
+       "tag": "animal"
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/3"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_mget",
+    "body": {
+     "ids": [
+      "1",
+      "9",
+      "2"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "dynamic_mapping",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "name": "Ann Lee",
+     "age": 30,
+     "score": 1.5,
+     "ok": true,
+     "when": "2024-05-01",
+     "tags": [
+      "a",
+      "b"
+     ],
+     "nested": {
+      "k": "v"
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "name.keyword": "Ann Lee"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "name": "ann"
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2",
+    "body": {
+     "age": "not a number"
+    }
+   }
+  ]
+ },
+ {
+  "name": "match_all_and_paging",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "body": {
+        "type": "text"
+       },
+       "tag": {
+        "type": "keyword"
+       },
+       "price": {
+        "type": "float"
+       },
+       "stock": {
+        "type": "boolean"
+       },
+       "day": {
+        "type": "date"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "title": "Quick brown fox",
+      "body": "The quick brown fox jumps over the lazy dog",
+      "tag": "animal",
+      "price": 10,
+      "stock": true,
+      "day": "2024-01-05"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "title": "Lazy dog",
+      "body": "A lazy dog sleeps all day long in the sun",
+      "tag": "animal",
+      "price": 25.5,
+      "stock": false,
+      "day": "2024-02-10"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "title": "Brown bread",
+      "body": "Brown bread with butter is a quick breakfast",
+      "tag": "food",
+      "price": 3,
+      "stock": true,
+      "day": "2024-03-15"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "title": "Fox news",
+      "body": "The fox was seen near the farm, quick as ever, fox after fox",
+      "tag": "news",
+      "price": 0,
+      "stock": true,
+      "day": "2024-03-20"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "title": "Empty",
+      "body": "",
+      "tag": "misc",
+      "price": 7
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {}
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "size": 2
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "from": 3,
+     "size": 5,
+     "sort": [
+      {
+       "price": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "price": {
+        "order": "desc"
+       }
+      }
+     ],
+     "_source": [
+      "title"
+     ],
+     "size": 2
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "from": 9999,
+     "size": 2
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "from": 10000,
+     "size": 1
+    }
+   }
+  ]
+ },
+ {
+  "name": "match_scoring",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "body": {
+        "type": "text"
+       },
+       "tag": {
+        "type": "keyword"
+       },
+       "price": {
+        "type": "float"
+       },
+       "stock": {
+        "type": "boolean"
+       },
+       "day": {
+        "type": "date"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "title": "Quick brown fox",
+      "body": "The quick brown fox jumps over the lazy dog",
+      "tag": "animal",
+      "price": 10,
+      "stock": true,
+      "day": "2024-01-05"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "title": "Lazy dog",
+      "body": "A lazy dog sleeps all day long in the sun",
+      "tag": "animal",
+      "price": 25.5,
+      "stock": false,
+      "day": "2024-02-10"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "title": "Brown bread",
+      "body": "Brown bread with butter is a quick breakfast",
+      "tag": "food",
+      "price": 3,
+      "stock": true,
+      "day": "2024-03-15"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "title": "Fox news",
+      "body": "The fox was seen near the farm, quick as ever, fox after fox",
+      "tag": "news",
+      "price": 0,
+      "stock": true,
+      "day": "2024-03-20"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "title": "Empty",
+      "body": "",
+      "tag": "misc",
+      "price": 7
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "body": "quick"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "body": "quick fox"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "body": {
+        "query": "quick fox",
+        "operator": "and"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "body": "LAZY Dog!"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "body": "nothing-here"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_phrase": {
+       "body": "lazy dog"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "multi_match": {
+       "query": "fox",
+       "fields": [
+        "title",
+        "body"
+       ]
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "term_level",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "body": {
+        "type": "text"
+       },
+       "tag": {
+        "type": "keyword"
+       },
+       "price": {
+        "type": "float"
+       },
+       "stock": {
+        "type": "boolean"
+       },
+       "day": {
+        "type": "date"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "title": "Quick brown fox",
+      "body": "The quick brown fox jumps over the lazy dog",
+      "tag": "animal",
+      "price": 10,
+      "stock": true,
+      "day": "2024-01-05"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "title": "Lazy dog",
+      "body": "A lazy dog sleeps all day long in the sun",
+      "tag": "animal",
+      "price": 25.5,
+      "stock": false,
+      "day": "2024-02-10"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "title": "Brown bread",
+      "body": "Brown bread with butter is a quick breakfast",
+      "tag": "food",
+      "price": 3,
+      "stock": true,
+      "day": "2024-03-15"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "title": "Fox news",
+      "body": "The fox was seen near the farm, quick as ever, fox after fox",
+      "tag": "news",
+      "price": 0,
+      "stock": true,
+      "day": "2024-03-20"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "title": "Empty",
+      "body": "",
+      "tag": "misc",
+      "price": 7
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "tag": "animal"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "terms": {
+       "tag": [
+        "food",
+        "news"
+       ]
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "title": "Quick"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "title": "quick"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "range": {
+       "price": {
+        "gte": 3,
+        "lt": 25.5
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "range": {
+       "day": {
+        "gte": "2024-02-01",
+        "lte": "2024-03-15"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "exists": {
+       "field": "stock"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "ids": {
+       "values": [
+        "2",
+        "4",
+        "77"
+       ]
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "prefix": {
+       "tag": "an"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "stock": true
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "wildcard": {
+       "tag": "*oo*"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "bool_queries",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "body": {
+        "type": "text"
+       },
+       "tag": {
+        "type": "keyword"
+       },
+       "price": {
+        "type": "float"
+       },
+       "stock": {
+        "type": "boolean"
+       },
+       "day": {
+        "type": "date"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "title": "Quick brown fox",
+      "body": "The quick brown fox jumps over the lazy dog",
+      "tag": "animal",
+      "price": 10,
+      "stock": true,
+      "day": "2024-01-05"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "title": "Lazy dog",
+      "body": "A lazy dog sleeps all day long in the sun",
+      "tag": "animal",
+      "price": 25.5,
+      "stock": false,
+      "day": "2024-02-10"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "title": "Brown bread",
+      "body": "Brown bread with butter is a quick breakfast",
+      "tag": "food",
+      "price": 3,
+      "stock": true,
+      "day": "2024-03-15"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "title": "Fox news",
+      "body": "The fox was seen near the farm, quick as ever, fox after fox",
+      "tag": "news",
+      "price": 0,
+      "stock": true,
+      "day": "2024-03-20"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "title": "Empty",
+      "body": "",
+      "tag": "misc",
+      "price": 7
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "bool": {
+       "must": [
+        {
+         "match": {
+          "body": "quick"
+         }
+        }
+       ],
+       "filter": [
+        {
+         "term": {
+          "stock": true
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "bool": {
+       "should": [
+        {
+         "term": {
+          "tag": "food"
+         }
+        },
+        {
+         "term": {
+          "tag": "news"
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "bool": {
+       "must_not": [
+        {
+         "term": {
+          "tag": "animal"
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "bool": {
+       "must": [
+        {
+         "match": {
+          "body": "fox"
+         }
+        }
+       ],
+       "should": [
+        {
+         "term": {
+          "tag": "news"
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "bool": {
+       "should": [
+        {
+         "match": {
+          "body": "quick"
+         }
+        },
+        {
+         "match": {
+          "body": "lazy"
+         }
+        },
+        {
+         "match": {
+          "body": "fox"
+         }
+        }
+       ],
+       "minimum_should_match": 2
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "bool": {
+       "filter": [
+        {
+         "range": {
+          "price": {
+           "gt": 5
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "bool": {}
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "constant_score": {
+       "filter": {
+        "term": {
+         "tag": "food"
+        }
+       },
+       "boost": 3
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "sorting_and_source",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "body": {
+        "type": "text"
+       },
+       "tag": {
+        "type": "keyword"
+       },
+       "price": {
+        "type": "float"
+       },
+       "stock": {
+        "type": "boolean"
+       },
+       "day": {
+        "type": "date"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "title": "Quick brown fox",
+      "body": "The quick brown fox jumps over the lazy dog",
+      "tag": "animal",
+      "price": 10,
+      "stock": true,
+      "day": "2024-01-05"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "title": "Lazy dog",
+      "body": "A lazy dog sleeps all day long in the sun",
+      "tag": "animal",
+      "price": 25.5,
+      "stock": false,
+      "day": "2024-02-10"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "title": "Brown bread",
+      "body": "Brown bread with butter is a quick breakfast",
+      "tag": "food",
+      "price": 3,
+      "stock": true,
+      "day": "2024-03-15"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "title": "Fox news",
+      "body": "The fox was seen near the farm, quick as ever, fox after fox",
+      "tag": "news",
+      "price": 0,
+      "stock": true,
+      "day": "2024-03-20"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "title": "Empty",
+      "body": "",
+      "tag": "misc",
+      "price": 7
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      "tag",
+      {
+       "price": "desc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      {
+       "day": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      {
+       "stock": "desc"
+      },
+      "_doc"
+     ],
+     "_source": {
+      "includes": [
+       "t*"
+      ],
+      "excludes": [
+       "tag"
+      ]
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      {
+       "title": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      "_score"
+     ],
+     "query": {
+      "match": {
+       "body": "fox"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      {
+       "price": "asc"
+      }
+     ],
+     "search_after": [
+      7
+     ],
+     "size": 2
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "body": "fox"
+      }
+     },
+     "track_total_hits": false
+    }
+   }
+  ]
+ },
+ {
+  "name": "aggregations",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "body": {
+        "type": "text"
+       },
+       "tag": {
+        "type": "keyword"
+       },
+       "price": {
+        "type": "float"
+       },
+       "stock": {
+        "type": "boolean"
+       },
+       "day": {
+        "type": "date"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "title": "Quick brown fox",
+      "body": "The quick brown fox jumps over the lazy dog",
+      "tag": "animal",
+      "price": 10,
+      "stock": true,
+      "day": "2024-01-05"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "title": "Lazy dog",
+      "body": "A lazy dog sleeps all day long in the sun",
+      "tag": "animal",
+      "price": 25.5,
+      "stock": false,
+      "day": "2024-02-10"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "title": "Brown bread",
+      "body": "Brown bread with butter is a quick breakfast",
+      "tag": "food",
+      "price": 3,
+      "stock": true,
+      "day": "2024-03-15"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "title": "Fox news",
+      "body": "The fox was seen near the farm, quick as ever, fox after fox",
+      "tag": "news",
+      "price": 0,
+      "stock": true,
+      "day": "2024-03-20"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "title": "Empty",
+      "body": "",
+      "tag": "misc",
+      "price": 7
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "tags": {
+       "terms": {
+        "field": "tag"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "p": {
+       "stats": {
+        "field": "price"
+       }
+      },
+      "a": {
+       "avg": {
+        "field": "price"
+       }
+      },
+      "m": {
+       "max": {
+        "field": "price"
+       }
+      },
+      "n": {
+       "value_count": {
+        "field": "tag"
+       }
+      },
+      "c": {
+       "cardinality": {
+        "field": "tag"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "query": {
+      "term": {
+       "stock": true
+      }
+     },
+     "aggs": {
+      "tags": {
+       "terms": {
+        "field": "tag",
+        "size": 1
+       },
+       "aggs": {
+        "total": {
+         "sum": {
+          "field": "price"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "t": {
+       "terms": {
+        "field": "title"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "r": {
+       "range": {
+        "field": "price",
+        "ranges": [
+         {
+          "to": 5
+         },
+         {
+          "from": 5,
+          "to": 20
+         },
+         {
+          "from": 20
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "histogram": {
+        "field": "price",
+        "interval": 10
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "none": {
+       "min": {
+        "field": "missing"
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "errors",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "body": {
+        "type": "text"
+       },
+       "tag": {
+        "type": "keyword"
+       },
+       "price": {
+        "type": "float"
+       },
+       "stock": {
+        "type": "boolean"
+       },
+       "day": {
+        "type": "date"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "title": "Quick brown fox",
+      "body": "The quick brown fox jumps over the lazy dog",
+      "tag": "animal",
+      "price": 10,
+      "stock": true,
+      "day": "2024-01-05"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "title": "Lazy dog",
+      "body": "A lazy dog sleeps all day long in the sun",
+      "tag": "animal",
+      "price": 25.5,
+      "stock": false,
+      "day": "2024-02-10"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "title": "Brown bread",
+      "body": "Brown bread with butter is a quick breakfast",
+      "tag": "food",
+      "price": 3,
+      "stock": true,
+      "day": "2024-03-15"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "title": "Fox news",
+      "body": "The fox was seen near the farm, quick as ever, fox after fox",
+      "tag": "news",
+      "price": 0,
+      "stock": true,
+      "day": "2024-03-20"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "title": "Empty",
+      "body": "",
+      "tag": "misc",
+      "price": 7
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "nope": {}
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "tag": "a",
+       "price": 1
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": -1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "range": {
+       "price": {
+        "gte": "abc"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "aggs": {
+      "x": {
+       "terms": {}
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1",
+    "body": {
+     "price": "abc"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1",
+    "body": {
+     "day": "not-a-date"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_mapping",
+    "body": {
+     "properties": {
+      "price": {
+       "type": "keyword"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_delete_by_query?refresh=true",
+    "body": {
+     "query": {
+      "term": {
+       "tag": "animal"
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update_by_query",
+    "body": {}
+   }
+  ]
+ }
+]
