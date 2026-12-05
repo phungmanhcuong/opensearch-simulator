@@ -923,7 +923,25 @@ class Engine(More):
     def _settings(self, ix: Index) -> dict:
         return {"replication": {"type": "DOCUMENT"}, "number_of_shards": "1", "provided_name": ix.name,
                 "creation_date": str(ix.created), "number_of_replicas": str(getattr(ix, "replicas", 1)), "uuid": ix.uuid,
-                "version": {"created": CREATED[self.version]}, **ix.settings, **({"analysis": self._texts(ix.analysis)} if ix.analysis else {})}
+                "version": {"created": CREATED[self.version]}, **self._nest(ix.settings),
+                **({"analysis": self._texts(ix.analysis)} if ix.analysis else {})}
+
+    @staticmethod
+    def _nest(flat: dict) -> dict:
+        out: dict = {}
+        for key, value in flat.items():
+            if not isinstance(key, str) or "." not in key:
+                out[key] = value
+                continue
+            *parts, last = key.split(".")
+            at = out
+            for part in parts:
+                nxt = at.get(part)
+                if not isinstance(nxt, dict):
+                    nxt = at[part] = {}
+                at = nxt
+            at[last] = value
+        return out
 
     @staticmethod
     def _texts(value):
@@ -1322,6 +1340,14 @@ class Engine(More):
             if key != "properties":
                 mappings[key] = value
         self._check_types(mappings.get("properties") or {})
+        self._check_version_mapping(mappings.get("properties") or {})
+        for source in (template.get("settings") or {}, body.get("settings") or {}):
+            flat = source.get("index", source) if isinstance(source, dict) else {}
+            for key in flat if isinstance(flat, dict) else {}:
+                if key.replace("index.", "", 1) == "derived_source.enabled" and self.major < (3, 0):
+                    hint = "did you mean [index.remote_store.enabled]?" if self.major < (2, 19) else \
+                        "did you mean any of [index.knn.derived_source.enabled, index.remote_store.enabled]?"
+                    raise bad(f"unknown setting [index.derived_source.enabled] {hint}")
         defs = {}
         for source in (template.get("settings") or {}, body.get("settings") or {}):
             flat = source.get("index", source) if isinstance(source, dict) else {}
@@ -1342,6 +1368,15 @@ class Engine(More):
             self.aliases.setdefault(alias, {})[name] = {"filter": (opt or {}).get("filter"),
                                                         "is_write_index": (opt or {}).get("is_write_index")}
         return 200, {"acknowledged": True, "shards_acknowledged": True, "index": name}
+
+    def _check_version_mapping(self, props: dict):
+        """skip_list (3.2+, numbers and dates only): before, an unknown parameter."""
+        for name in sorted(props):
+            spec = props[name]
+            kind = spec.get("type", "object" if "properties" in spec else None)
+            if "skip_list" in spec and (self.major < (3, 2) or kind not in INTS and kind not in FLOATS and kind != "date"):
+                raise mapping_failure(f"unknown parameter [skip_list] on mapper [{name}] of type [{kind}]")
+            self._check_version_mapping(spec.get("properties") or {})
 
     @staticmethod
     def _check_types(props: dict):
@@ -1416,7 +1451,37 @@ class Engine(More):
             self._create_index(name, {})
         return self.indexes[name]
 
+    def _check_depth(self, ix: Index, source):
+        def nesting(v) -> int:
+            if isinstance(v, dict):
+                return 1 + max((nesting(x) for x in v.values()), default=0)
+            if isinstance(v, list):
+                return 1 + max((nesting(x) for x in v), default=0)
+            return 0
+        if self.major >= (2, 19) and nesting(source) > 1000:
+            raise Failure(400, "mapper_parsing_exception", "failed to parse", cause={
+                "type": "stream_constraints_exception", "reason": f"Document nesting depth ({nesting(source)}) exceeds "
+                "the maximum allowed (1000, from `StreamReadConstraints.getMaxNestingDepth()`)"})
+        limit = int(ix.settings.get("mapping.depth.limit", 20))
+
+        def keys(v, props) -> int:
+            if not isinstance(v, dict):
+                return 0
+            deepest = 0
+            for k, x in v.items():
+                spec = (props or {}).get(k) or {}
+                if spec.get("enabled") is False:
+                    continue
+                inner = [y for y in (x if isinstance(x, list) else [x]) if isinstance(y, dict)]
+                deepest = max([deepest, 1] + [1 + keys(y, spec.get("properties")) for y in inner])
+            return deepest
+        if keys(source, ix.properties) > limit:
+            why = (f"The depth of the field has exceeded the allowed limit of [{limit}]. This limit can be set by changing "
+                   "the [index.mapping.depth.limit] index level setting.")
+            raise Failure(400, "mapper_parsing_exception", "failed to parse", cause={"type": "parse_exception", "reason": why})
+
     def _store(self, ix: Index, doc_id: str, source: dict) -> dict:
+        self._check_depth(ix, source)
         fields = ix.analyze(doc_id, source)
         old = ix.docs.get(doc_id)
         ix.seq += 1
@@ -1445,6 +1510,7 @@ class Engine(More):
             doc_id = base64.urlsafe_b64encode(os.urandom(15)).decode()
         limit = ix.settings.get("mapping.total_fields.limit")
         kept = copy.deepcopy(ix.properties) if limit is not None else None
+        self._check_depth(ix, body)
         ix.analyze(doc_id, body)                              # a body that cannot be indexed is refused first
         if limit is not None and self._field_count(ix.properties) > int(limit):
             ix.properties = kept

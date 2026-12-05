@@ -625,6 +625,19 @@ class More:
             return out
         if name == "nested":
             path = spec.get("path")
+            limit = int(ix.settings.get("query.max_nested_depth", 20)) if hasattr(ix, "settings") else 20
+
+            def depth(q) -> int:
+                if isinstance(q, dict):
+                    return max([(1 if k == "nested" else 0) + depth(v) for k, v in q.items()] or [0])
+                if isinstance(q, list):
+                    return max([depth(v) for v in q] or [0])
+                return 0
+            if depth({"nested": spec}) > limit:
+                why = (f"The depth of Nested Query is [{depth({'nested': spec})}] has exceeded the allowed maximum of "
+                       f"[{limit}]. This maximum can be set by changing the [index.query.max_nested_depth] index level setting.")
+                raise Failure(400, "query_shard_exception", "failed to create query: " + why, in_search=True,
+                              cause={"type": "illegal_argument_exception", "reason": why})
             top = ix.field_spec(path) if hasattr(ix, "field_spec") else None
             if top is None:
                 if spec.get("ignore_unmapped"):
