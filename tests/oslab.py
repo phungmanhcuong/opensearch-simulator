@@ -81,7 +81,10 @@ def run(scenario: dict, send, run_id: str = "") -> dict:
             body = "".join(json.dumps(x) + "\n" for x in lines)
         else:
             body = _fill(st.get("body"), names) if "body" in st else None
-        status, answer = send(st["method"].upper(), path, body)
+        try:
+            status, answer = send(st["method"].upper(), path, body)
+        except Exception as e:  # noqa: BLE001  (a simulator that raises is a result: it counts as a difference)
+            status, answer = None, {"crash": type(e).__name__, "message": str(e)[:160]}
         steps.append({"method": st["method"].upper(), "path": st["path"], "status": status, "response": answer})
     return {"name": scenario["name"], "service": "opensearch", "names": names, "steps": steps}
 
@@ -109,7 +112,7 @@ def mask(record: dict) -> dict:
             return [walk(x, key) for x in v]
         if isinstance(v, str):
             return text(v)
-        if isinstance(v, float) and key in ("_score", "max_score", "value", "avg", "sum", "min", "max"):
+        if isinstance(v, float) and key in ("_score", "max_score", "value", "avg", "sum", "min", "max", "sort"):
             return float(f"{v:.5g}")           # scores are float32 in OpenSearch: compare five significant digits
         return v
 

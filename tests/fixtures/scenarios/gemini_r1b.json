@@ -1,0 +1,3712 @@
+[
+ {
+  "name": "index_create_existing_and_delete_lifecycle",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "HEAD",
+    "path": "/${i1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "name": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "name": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}"
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}"
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}"
+   }
+  ],
+  "expect": "Creating an existing index returns 400 resource_already_exists_exception (not 409 or idempotent 200) and deleting a missing index returns 404 index_not_found_exception."
+ },
+ {
+  "name": "index_create_unknown_mapping_type",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "x": {
+        "type": "varchar"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_mapping",
+    "body": {
+     "properties": {
+      "y": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   }
+  ],
+  "expect": "Unknown mapping types ('varchar' on create, legacy 'string' on PUT _mapping) return 400 mapper_parsing_exception without creating a partial index or mutating mappings."
+ },
+ {
+  "name": "dynamic_mapping_primitives_and_numeric_strings",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "int_val": 42,
+     "float_val": 3.14,
+     "bool_val": true,
+     "num_str": "123",
+     "float_str": "4.56",
+     "bool_str": "true",
+     "plain_str": "hello world"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "bool": {
+       "filter": [
+        {
+         "range": {
+          "int_val": {
+           "gte": 40
+          }
+         }
+        },
+        {
+         "term": {
+          "num_str.keyword": "123"
+         }
+        },
+        {
+         "term": {
+          "bool_val": true
+         }
+        }
+       ]
+      }
+     }
+    }
+   }
+  ],
+  "expect": "Dynamic mapping maps JSON integers to long, JSON decimals to float (not double), booleans to boolean, and numeric/boolean strings to text+keyword (numeric_detection is false by default)."
+ },
+ {
+  "name": "dynamic_mapping_date_string_detection",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "iso_date": "2024-05-15",
+     "iso_dt": "2024-05-15T10:30:00Z",
+     "slash_date": "2024/05/15",
+     "non_padded": "2024-5-1",
+     "us_date": "05/15/2024"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "iso_date": "not-a-date"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "range": {
+       "iso_date": {
+        "gte": "2024-05-01",
+        "lte": "2024-05-31"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "expect": "Dynamic date detection maps ISO-8601 and yyyy/MM/dd strings as date (with slash format attached), leaves non-padded '2024-5-1' and '05/15/2024' as text+keyword, and rejects later non-dates in detected date fields."
+ },
+ {
+  "name": "dynamic_mapping_nulls_and_empty_arrays",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "a": null,
+     "b": [],
+     "c": [
+      null,
+      null
+     ],
+     "d": [
+      null,
+      10,
+      20
+     ],
+     "e": [
+      null,
+      "foo"
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_count",
+    "body": {
+     "query": {
+      "exists": {
+       "field": "a"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_count",
+    "body": {
+     "query": {
+      "exists": {
+       "field": "d"
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "a": "now_text",
+     "b": [
+      1.5
+     ],
+     "c": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   }
+  ],
+  "expect": "Nulls, empty arrays, and arrays of only nulls create no dynamic mapping entries and fail exists queries until a later doc supplies a concrete value."
+ },
+ {
+  "name": "dynamic_mapping_nested_objects_and_object_arrays",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "user": {
+      "name": "Alice",
+      "meta": {
+       "age": 30
+      }
+     },
+     "items": [
+      {
+       "sku": "A1",
+       "qty": 2
+      },
+      {
+       "sku": "B2",
+       "qty": 5
+      }
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "bool": {
+       "filter": [
+        {
+         "term": {
+          "items.sku.keyword": "A1"
+         }
+        },
+        {
+         "term": {
+          "items.qty": 5
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "user.meta.age": 30
+      }
+     }
+    }
+   }
+  ],
+  "expect": "Arrays of objects are dynamically mapped as plain object properties (no type:'object' emitted) and flattened across elements so cross-element bool filters match the same document."
+ },
+ {
+  "name": "dynamic_mapping_number_then_string_and_reverse",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "num_first": 100,
+     "str_first": "alpha"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "num_first": "200",
+     "str_first": 999
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3?refresh=true",
+    "body": {
+     "num_first": "not_a_number"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/2"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "range": {
+       "num_first": {
+        "gte": 150
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "str_first.keyword": "999"
+      }
+     }
+    }
+   }
+  ],
+  "expect": "A field mapped as long coerces numeric strings ('200') while rejecting non-numeric strings ('bad'), and a field mapped as text+keyword accepts numbers (999) as strings while preserving original _source types."
+ },
+ {
+  "name": "explicit_mapping_put_conflict_and_merge",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "count": {
+        "type": "integer"
+       },
+       "tag": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_mapping",
+    "body": {
+     "properties": {
+      "label": {
+       "type": "text"
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_mapping",
+    "body": {
+     "properties": {
+      "count": {
+       "type": "integer"
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_mapping",
+    "body": {
+     "properties": {
+      "count": {
+       "type": "long"
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_mapping",
+    "body": {
+     "properties": {
+      "tag": {
+       "type": "text"
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   }
+  ],
+  "expect": "PUT _mapping allows adding new fields and re-declaring identical field types, but rejects changing an existing field's type (integer to long or keyword to text) with 400 illegal_argument_exception."
+ },
+ {
+  "name": "explicit_mapping_text_into_long_and_float_into_int",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "l": {
+        "type": "long"
+       },
+       "i": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "l": "42",
+     "i": 3.9
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "l": 10,
+     "i": -3.9
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3?refresh=true",
+    "body": {
+     "l": "abc",
+     "i": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/4?refresh=true",
+    "body": {
+     "l": 20,
+     "i": "7.8"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "terms": {
+       "i": [
+        3,
+        -3,
+        7
+       ]
+      }
+     },
+     "sort": [
+      {
+       "l": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "sum_i": {
+       "sum": {
+        "field": "i"
+       }
+      },
+      "sum_l": {
+       "sum": {
+        "field": "l"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "expect": "Default coercion accepts numeric strings into long and truncates floats (3.9 -> 3, -3.9 -> -3, '7.8' -> 7) into integer while keeping original values in _source, and rejects non-numeric text with 400."
+ },
+ {
+  "name": "explicit_mapping_out_of_range_numbers",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "b": {
+        "type": "byte"
+       },
+       "s": {
+        "type": "short"
+       },
+       "i": {
+        "type": "integer"
+       },
+       "l": {
+        "type": "long"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "b": 127,
+     "s": -32768,
+     "i": 2147483647,
+     "l": 9223372036854775807
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "b": 128
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3?refresh=true",
+    "body": {
+     "b": -129
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/4?refresh=true",
+    "body": {
+     "s": 32768
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/5?refresh=true",
+    "body": {
+     "i": 2147483648
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count"
+   }
+  ],
+  "expect": "Numeric types enforce exact bit-width bounds (byte [-128,127], short [-32768,32767], integer [-2^31,2^31-1]) and reject overflows with 400 mapper_parsing_exception."
+ },
+ {
+  "name": "explicit_mapping_boolean_strings_and_errors",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "flag": {
+        "type": "boolean"
+       },
+       "k": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "flag": true,
+      "k": 1
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "flag": false,
+      "k": 2
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "flag": "true",
+      "k": 3
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "flag": "false",
+      "k": 4
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "flag": "",
+      "k": 5
+     }
+    ]
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/6?refresh=true",
+    "body": {
+     "flag": "yes",
+     "k": 6
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/7?refresh=true",
+    "body": {
+     "flag": 1,
+     "k": 7
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "flag": false
+      }
+     },
+     "sort": [
+      {
+       "k": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "flag": true
+      }
+     },
+     "sort": [
+      {
+       "k": "asc"
+      }
+     ]
+    }
+   }
+  ],
+  "expect": "Boolean fields accept true, false, 'true', 'false', and empty string '' (indexed as false), while rejecting 'yes' and numeric 1 with 400 mapper_parsing_exception."
+ },
+ {
+  "name": "explicit_mapping_dates_formats_and_epoch_millis",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "ts": {
+        "type": "date"
+       },
+       "seq": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "ts": "2024-01-15",
+      "seq": 1
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "ts": "2024-01-15T12:00:00Z",
+      "seq": 2
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "ts": "2024-01-15T14:00:00+02:00",
+      "seq": 3
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "ts": 1705320000000,
+      "seq": 4
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "ts": "1705320000000",
+      "seq": 5
+     }
+    ]
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/6?refresh=true",
+    "body": {
+     "ts": "2024/01/15",
+     "seq": 6
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "ts": "2024-01-15T12:00:00Z"
+      }
+     },
+     "sort": [
+      {
+       "seq": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "range": {
+       "ts": {
+        "gte": "2024-01-15",
+        "lt": "2024-01-15T12:00:00Z"
+       }
+      }
+     },
+     "sort": [
+      {
+       "seq": "asc"
+      }
+     ]
+    }
+   }
+  ],
+  "expect": "Default explicit date format accepts ISO dates, timezone offsets, and numeric/string epoch millis (normalizing equal instants), but rejects slash dates like '2024/01/15' with 400."
+ },
+ {
+  "name": "explicit_mapping_object_vs_scalar_conflicts",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "meta": {
+        "type": "object",
+        "properties": {
+         "code": {
+          "type": "keyword"
+         }
+        }
+       },
+       "scalar": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "meta": {
+      "code": "x"
+     },
+     "scalar": "ok"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "meta": "not_an_object"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3?refresh=true",
+    "body": {
+     "scalar": {
+      "nested": "val"
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/4?refresh=true",
+    "body": {
+     "meta": null,
+     "scalar": null
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count"
+   }
+  ],
+  "expect": "Indexing a scalar into an object-mapped field or an object into a scalar-mapped field both fail with 400 mapper_parsing_exception, while null is accepted for both."
+ },
+ {
+  "name": "doc_version_seq_no_and_result_lifecycle",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "v": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1",
+    "body": {
+     "v": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1",
+    "body": {
+     "v": 2
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1",
+    "body": {
+     "doc": {
+      "v": 2
+     }
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_doc/never"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1",
+    "body": {
+     "v": 3
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   }
+  ],
+  "expect": "Lifecycle tracks exact _version/_seq_no/result: noop keeps _version/_seq_no with _shards.total=0, deleting a missing doc returns 404 with result 'not_found' and incremented _seq_no, and recreating a deleted id keeps incrementing _version past the tombstone."
+ },
+ {
+  "name": "doc_create_and_op_type_create_conflicts",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "name": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_create/1",
+    "body": {
+     "name": "first"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_create/1",
+    "body": {
+     "name": "dup"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?op_type=create",
+    "body": {
+     "name": "dup2"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?op_type=create",
+    "body": {
+     "name": "second"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_create/2",
+    "body": {
+     "name": "dup3"
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_create/1",
+    "body": {
+     "name": "recreated"
+    }
+   }
+  ],
+  "expect": "Both _create/{id} (PUT/POST) and _doc/{id}?op_type=create return 409 version_conflict_engine_exception on existing ids, but succeed with incremented _version after the document is deleted."
+ },
+ {
+  "name": "doc_get_head_source_missing_doc_and_index",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_source/1"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "a": {
+        "type": "integer"
+       },
+       "b": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1",
+    "body": {
+     "a": 1,
+     "b": "hi"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_source/1"
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}/_source/1"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/missing"
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}/_doc/missing"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_source/missing"
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}/_source/missing"
+   }
+  ],
+  "expect": "Missing index returns 404 index_not_found_exception, missing doc on GET _doc returns 404 with found:false (not an error object), and GET _source returns raw document JSON without wrapper metadata."
+ },
+ {
+  "name": "update_doc_merge_nested_objects_and_replace_arrays",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "user": {
+      "name": "Ada",
+      "prefs": {
+       "theme": "dark",
+       "lang": "en"
+      }
+     },
+     "tags": [
+      "a",
+      "b"
+     ],
+     "count": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?refresh=true",
+    "body": {
+     "doc": {
+      "user": {
+       "prefs": {
+        "lang": "fr",
+        "tz": "UTC"
+       }
+      },
+      "tags": [
+       "c"
+      ]
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1",
+    "body": {
+     "doc": {
+      "user": {
+       "prefs": {
+        "theme": "dark"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1",
+    "body": {
+     "doc": {
+      "tags": [
+       "c"
+      ]
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?refresh=true",
+    "body": {
+     "doc": {
+      "count": null
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_count",
+    "body": {
+     "query": {
+      "exists": {
+       "field": "count"
+      }
+     }
+    }
+   }
+  ],
+  "expect": "_update with doc recursively merges nested objects, completely replaces arrays rather than appending, detects noops on deep unchanged fields, and lets null clear a field from exists queries."
+ },
+ {
+  "name": "update_missing_doc_as_upsert_and_upsert",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "name": {
+        "type": "keyword"
+       },
+       "views": {
+        "type": "integer"
+       },
+       "role": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1",
+    "body": {
+     "doc": {
+      "name": "nobody"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1",
+    "body": {
+     "doc": {
+      "name": "Alice",
+      "views": 1
+     },
+     "doc_as_upsert": true
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/2",
+    "body": {
+     "doc": {
+      "views": 99
+     },
+     "upsert": {
+      "name": "Bob",
+      "views": 0,
+      "role": "guest"
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/2"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/2",
+    "body": {
+     "doc": {
+      "views": 5
+     },
+     "upsert": {
+      "name": "Ignored",
+      "views": 999
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/2"
+   },
+   {
+    "method": "POST",
+    "path": "/${i2}/_update/1",
+    "body": {
+     "doc": {
+      "x": 1
+     },
+     "doc_as_upsert": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_doc/1"
+   }
+  ],
+  "expect": "Updating a missing doc returns 404 document_missing_exception; doc_as_upsert creates from doc; upsert creates ONLY from upsert (ignoring doc) when missing and applies ONLY doc (ignoring upsert) when present."
+ },
+ {
+  "name": "bulk_mixed_actions_and_response_statuses",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "keyword"
+       },
+       "n": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "create": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "title": "a",
+      "n": 1
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "title": "b",
+      "n": 2
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "title": "b2",
+      "n": 20
+     },
+     {
+      "update": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "doc": {
+       "n": 10
+      }
+     },
+     {
+      "update": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "doc": {
+       "n": 10
+      }
+     },
+     {
+      "update": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "doc": {
+       "title": "c",
+       "n": 3
+      },
+      "doc_as_upsert": true
+     },
+     {
+      "delete": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     }
+    ]
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/2"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/3"
+   }
+  ],
+  "expect": "Bulk response items mirror each action key (create/index/update/delete) with exact HTTP-like status codes (201 for created, 200 for updated/noop/deleted), results, _version, and _seq_no."
+ },
+ {
+  "name": "bulk_partial_failure_item_errors_and_flag",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "n": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "create": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "n": 10
+     },
+     {
+      "create": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "n": 20
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "n": "not_int"
+     },
+     {
+      "update": {
+       "_index": "${i1}",
+       "_id": "99"
+      }
+     },
+     {
+      "doc": {
+       "n": 1
+      }
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "n": 30
+     }
+    ]
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_mget",
+    "body": {
+     "ids": [
+      "1",
+      "2",
+      "3"
+     ]
+    }
+   }
+  ],
+  "expect": "A bulk request with failing items (409 conflict, 400 mapping error, 404 update missing) still returns HTTP 200 with errors:true, per-item error objects, and applies valid items before and after failures."
+ },
+ {
+  "name": "bulk_delete_missing_and_auto_create_index",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "x": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "x": 5
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "delete": {
+       "_index": "${i1}",
+       "_id": "missing"
+      }
+     },
+     {
+      "index": {
+       "_index": "${i2}",
+       "_id": "1"
+      }
+     },
+     {
+      "msg": "auto created",
+      "score": 4.5
+     },
+     {
+      "delete": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     }
+    ]
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_mapping"
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_doc/1"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count"
+   }
+  ],
+  "expect": "Deleting a missing doc inside _bulk returns item status 404 and result 'not_found' WITHOUT setting top-level errors:true, while indexing to a missing index auto-creates it with dynamic mapping."
+ },
+ {
+  "name": "mget_missing_ids_missing_index_and_source_filter",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "a": {
+        "type": "keyword"
+       },
+       "b": {
+        "type": "integer"
+       },
+       "c": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "a": "x",
+      "b": 10,
+      "c": "z"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "a": "y",
+      "b": 20,
+      "c": "w"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/_mget",
+    "body": {
+     "docs": [
+      {
+       "_index": "${i1}",
+       "_id": "1"
+      },
+      {
+       "_index": "${i1}",
+       "_id": "missing"
+      },
+      {
+       "_index": "${i2}",
+       "_id": "1"
+      },
+      {
+       "_index": "${i1}",
+       "_id": "2",
+       "_source": [
+        "a"
+       ]
+      },
+      {
+       "_index": "${i1}",
+       "_id": "2",
+       "_source": false
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_mget",
+    "body": {
+     "ids": [
+      "1",
+      "missing",
+      "2"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i2}/_mget",
+    "body": {
+     "ids": [
+      "1"
+     ]
+    }
+   }
+  ],
+  "expect": "POST /_mget returns HTTP 200 even when a doc targets a missing index (embedding an index_not_found_exception error item alongside found:true/false items), and supports per-doc _source filtering."
+ },
+ {
+  "name": "count_api_empty_filtered_and_missing_index",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "cat": {
+        "type": "keyword"
+       },
+       "price": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count"
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "cat": "a",
+      "price": 10
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "cat": "a",
+      "price": 25
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "cat": "b",
+      "price": 50
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "cat": "b"
+     }
+    ]
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_count",
+    "body": {
+     "query": {
+      "range": {
+       "price": {
+        "gte": 25
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_count",
+    "body": {
+     "query": {
+      "exists": {
+       "field": "price"
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_count"
+   }
+  ],
+  "expect": "_count returns 0 on an empty index, respects query filters (range, exists, match_none), and returns 404 index_not_found_exception on a missing index."
+ },
+ {
+  "name": "delete_by_query_zero_and_subset_matches",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "status": {
+        "type": "keyword"
+       },
+       "num": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "status": "active",
+      "num": 1
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "status": "archived",
+      "num": 2
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "status": "active",
+      "num": 3
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "status": "archived",
+      "num": 4
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "status": "archived",
+      "num": 5
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_delete_by_query?refresh=true",
+    "body": {
+     "query": {
+      "term": {
+       "status": "unknown"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_delete_by_query?refresh=true",
+    "body": {
+     "query": {
+      "term": {
+       "status": "archived"
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "num": "asc"
+      }
+     ]
+    }
+   }
+  ],
+  "expect": "_delete_by_query reports exact total/deleted/batches/noops/failures counters (batches:0 when matching 0 docs, batches:1 when deleting a subset) and leaves remaining docs intact."
+ },
+ {
+  "name": "update_by_query_without_script_reindexes_docs",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "tag": {
+        "type": "keyword"
+       },
+       "val": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "tag": "a",
+      "val": 1
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "tag": "a",
+      "val": 2
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "tag": "b",
+      "val": 3
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update_by_query?refresh=true",
+    "body": {
+     "query": {
+      "term": {
+       "tag": "none"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update_by_query?refresh=true",
+    "body": {
+     "query": {
+      "term": {
+       "tag": "a"
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/3"
+   }
+  ],
+  "expect": "_update_by_query without a script re-indexes every matching document (updated:2, noops:0), incrementing _version to 2 on matched docs while leaving unmatched docs at _version 1."
+ },
+ {
+  "name": "agg_terms_keyword_size_order_and_sum_other",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "color": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "color": "red"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "color": "red"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "color": "red"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "color": "red"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "color": "green"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "6"
+      }
+     },
+     {
+      "color": "green"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "7"
+      }
+     },
+     {
+      "color": "blue"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "8"
+      }
+     },
+     {
+      "color": "blue"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "9"
+      }
+     },
+     {
+      "color": "yellow"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "top2": {
+       "terms": {
+        "field": "color",
+        "size": 2
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "by_key_desc": {
+       "terms": {
+        "field": "color",
+        "order": {
+         "_key": "desc"
+        }
+       }
+      },
+      "by_cnt_asc": {
+       "terms": {
+        "field": "color",
+        "order": {
+         "_count": "asc"
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "expect": "Terms agg tie-breaks equal doc_counts ascending by _key ('blue' before 'green'), reports exact sum_other_doc_count for truncated buckets, and supports ordering by _key desc and _count asc."
+ },
+ {
+  "name": "agg_terms_multivalued_duplicates_and_missing",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "tags": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "tags": [
+       "a",
+       "b"
+      ]
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "tags": [
+       "a",
+       "a",
+       "c"
+      ]
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "tags": [
+       "b"
+      ]
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "tags": []
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {}
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "by_tag": {
+       "terms": {
+        "field": "tags"
+       }
+      },
+      "no_tags": {
+       "missing": {
+        "field": "tags"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "expect": "Terms agg deduplicates repeated terms within the same document ('a' in ['a','a','c'] adds 1 to doc_count), counts multi-valued docs in every matching bucket, and omits empty-array/missing docs."
+ },
+ {
+  "name": "agg_terms_numeric_boolean_and_date_keys",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "code": {
+        "type": "long"
+       },
+       "active": {
+        "type": "boolean"
+       },
+       "day": {
+        "type": "date"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "code": 10,
+      "active": true,
+      "day": "2024-01-01"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "code": 10,
+      "active": true,
+      "day": "2024-01-01"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "code": 20,
+      "active": false,
+      "day": "2024-01-02"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "by_code": {
+       "terms": {
+        "field": "code"
+       }
+      },
+      "by_active": {
+       "terms": {
+        "field": "active"
+       }
+      },
+      "by_day": {
+       "terms": {
+        "field": "day"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "expect": "Terms agg returns integer keys (1/0) plus key_as_string ('true'/'false') for boolean fields, epoch millis plus ISO key_as_string for date fields, and numeric keys without key_as_string for long fields."
+ },
+ {
+  "name": "agg_metrics_empty_and_partial_missing_fields",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "cat": {
+        "type": "keyword"
+       },
+       "score": {
+        "type": "double"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "cat": "a",
+      "score": 10.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "cat": "a",
+      "score": 20.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "cat": "a"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "cat": "b",
+      "score": null
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "query": {
+      "match_none": {}
+     },
+     "aggs": {
+      "a": {
+       "avg": {
+        "field": "score"
+       }
+      },
+      "s": {
+       "sum": {
+        "field": "score"
+       }
+      },
+      "mn": {
+       "min": {
+        "field": "score"
+       }
+      },
+      "mx": {
+       "max": {
+        "field": "score"
+       }
+      },
+      "st": {
+       "stats": {
+        "field": "score"
+       }
+      },
+      "vc": {
+       "value_count": {
+        "field": "score"
+       }
+      },
+      "cd": {
+       "cardinality": {
+        "field": "score"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "query": {
+      "term": {
+       "cat": "a"
+      }
+     },
+     "aggs": {
+      "a": {
+       "avg": {
+        "field": "score"
+       }
+      },
+      "s": {
+       "sum": {
+        "field": "score"
+       }
+      },
+      "st": {
+       "stats": {
+        "field": "score"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "query": {
+      "term": {
+       "cat": "b"
+      }
+     },
+     "aggs": {
+      "a": {
+       "avg": {
+        "field": "score"
+       }
+      },
+      "s": {
+       "sum": {
+        "field": "score"
+       }
+      },
+      "st": {
+       "stats": {
+        "field": "score"
+       }
+      },
+      "vc": {
+       "value_count": {
+        "field": "score"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "expect": "On empty result sets or all-null fields, sum returns 0.0 (not null) and stats returns count:0/sum:0.0 with null min/max/avg, while avg/min/max return null and ignore missing docs when some values exist."
+ },
+ {
+  "name": "agg_stats_cardinality_and_value_count_text_keyword",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "title": "Hello World",
+      "nums": [
+       10,
+       20,
+       10
+      ]
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "title": "Hello World",
+      "nums": [
+       30
+      ]
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "title": "hello world",
+      "nums": [
+       10
+      ]
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "title": [
+       "Tag A",
+       "Tag B",
+       "Tag A"
+      ]
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "title": ""
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "6"
+      }
+     },
+     {
+      "nums": []
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "kw_vc": {
+       "value_count": {
+        "field": "title.keyword"
+       }
+      },
+      "kw_card": {
+       "cardinality": {
+        "field": "title.keyword"
+       }
+      },
+      "num_stats": {
+       "stats": {
+        "field": "nums"
+       }
+      },
+      "num_vc": {
+       "value_count": {
+        "field": "nums"
+       }
+      },
+      "num_card": {
+       "cardinality": {
+        "field": "nums"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "expect": "Aggregating on dynamically mapped text.keyword treats case and empty strings distinctly; numeric stats counts duplicate values within an array while keyword value_count reflects doc_values deduplication."
+ },
+ {
+  "name": "agg_range_open_ends_bounds_and_keys",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "price": {
+        "type": "double"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "price": 0.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "price": 10.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "price": 25.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "price": 50.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "price": 100.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "6"
+      }
+     },
+     {}
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "default_ranges": {
+       "range": {
+        "field": "price",
+        "ranges": [
+         {
+          "to": 10
+         },
+         {
+          "from": 10,
+          "to": 50
+         },
+         {
+          "from": 50
+         }
+        ]
+       }
+      },
+      "named_overlap": {
+       "range": {
+        "field": "price",
+        "ranges": [
+         {
+          "key": "low",
+          "to": 30
+         },
+         {
+          "key": "mid",
+          "from": 10,
+          "to": 60
+         },
+         {
+          "key": "all"
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ],
+  "expect": "Range agg uses [from, to) (from inclusive, to exclusive), omits missing open-end bounds, generates '*-10.0'/'50.0-*' default keys, and allows custom keys with overlapping ranges counting the same doc twice."
+ },
+ {
+  "name": "agg_histogram_empty_buckets_and_min_doc_count",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "val": {
+        "type": "integer"
+       },
+       "price": {
+        "type": "double"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "val": 5,
+      "price": 10.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "val": 12,
+      "price": 20.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "val": 47,
+      "price": 40.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "val": 49,
+      "price": 60.0
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h_default": {
+       "histogram": {
+        "field": "val",
+        "interval": 10
+       }
+      },
+      "h_nonzero": {
+       "histogram": {
+        "field": "val",
+        "interval": 10,
+        "min_doc_count": 1
+       }
+      },
+      "h_sub": {
+       "histogram": {
+        "field": "val",
+        "interval": 20
+       },
+       "aggs": {
+        "avg_price": {
+         "avg": {
+          "field": "price"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "expect": "Histogram defaults to min_doc_count:0, emitting empty intermediate buckets (20.0, 30.0) with float keys and null sub-agg metrics, whereas min_doc_count:1 strips empty buckets."
+ },
+ {
+  "name": "agg_filter_and_missing_with_sub_aggs",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "dept": {
+        "type": "keyword"
+       },
+       "bonus": {
+        "type": "double"
+       },
+       "salary": {
+        "type": "double"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "dept": "eng",
+      "bonus": 10.0,
+      "salary": 100.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "dept": "eng",
+      "salary": 120.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "dept": "eng",
+      "bonus": null,
+      "salary": 140.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "dept": "sales",
+      "bonus": 20.0,
+      "salary": 80.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "dept": "sales",
+      "salary": 90.0
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "eng_only": {
+       "filter": {
+        "term": {
+         "dept": "eng"
+        }
+       },
+       "aggs": {
+        "avg_sal": {
+         "avg": {
+          "field": "salary"
+         }
+        },
+        "no_bonus": {
+         "missing": {
+          "field": "bonus"
+         },
+         "aggs": {
+          "sum_sal": {
+           "sum": {
+            "field": "salary"
+           }
+          }
+         }
+        }
+       }
+      },
+      "all_no_bonus": {
+       "missing": {
+        "field": "bonus"
+       },
+       "aggs": {
+        "by_dept": {
+         "terms": {
+          "field": "dept"
+         }
+        },
+        "sal_stats": {
+         "stats": {
+          "field": "salary"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "expect": "filter and missing are single-bucket aggs (doc_count at top level, no buckets array), missing captures both absent fields and explicit nulls, and sub-aggs compute strictly over each bucket's documents."
+ },
+ {
+  "name": "agg_terms_on_text_field_error",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "title": "quick brown fox",
+      "desc": "forest animal"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "title": "lazy dog",
+      "desc": "forest animal"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "t": {
+       "terms": {
+        "field": "title"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "d": {
+       "terms": {
+        "field": "desc"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "dk": {
+       "terms": {
+        "field": "desc.keyword"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "expect": "Running a terms aggregation on a text field (explicit or dynamically mapped) returns 400 illegal_argument_exception because fielddata is disabled by default, while .keyword succeeds."
+ },
+ {
+  "name": "agg_combined_with_query_size_zero_and_post_filter",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "brand": {
+        "type": "keyword"
+       },
+       "color": {
+        "type": "keyword"
+       },
+       "price": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "brand": "acme",
+      "color": "red",
+      "price": 10
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "brand": "acme",
+      "color": "red",
+      "price": 20
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "brand": "acme",
+      "color": "blue",
+      "price": 30
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "brand": "beta",
+      "color": "red",
+      "price": 40
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "brand": "beta",
+      "color": "green",
+      "price": 50
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "query": {
+      "term": {
+       "brand": "acme"
+      }
+     },
+     "aggs": {
+      "colors": {
+       "terms": {
+        "field": "color"
+       }
+      },
+      "avg_price": {
+       "avg": {
+        "field": "price"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 10,
+     "query": {
+      "term": {
+       "brand": "acme"
+      }
+     },
+     "post_filter": {
+      "term": {
+       "color": "red"
+      }
+     },
+     "sort": [
+      {
+       "price": "asc"
+      }
+     ],
+     "aggs": {
+      "colors": {
+       "terms": {
+        "field": "color"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "expect": "size:0 still reports full hits.total.value for the query while returning hits:[], and post_filter narrows hits WITHOUT restricting aggregations (unlike query)."
+ },
+ {
+  "name": "error_unknown_query_two_fields_and_wrong_types",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "age": {
+        "type": "integer"
+       },
+       "created": {
+        "type": "date"
+       },
+       "name": {
+        "type": "text"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "age": 30,
+     "created": "2024-01-15",
+     "name": "alice"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "bogus_query": {
+       "name": "alice"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "name": "alice",
+       "age": 30
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "age": 30,
+       "name": "alice"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "age": "not_an_int"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "range": {
+       "created": {
+        "gte": "not-a-date"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "expect": "Unknown query names, two fields inside single-field queries (match/term), and unparseable values for numeric/date fields all fail with HTTP 400 parsing or query-phase exceptions."
+ },
+ {
+  "name": "error_unknown_top_level_key_and_negative_bounds",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "x": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "x": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "unknown_param": true,
+     "query": {
+      "match_all": {}
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": -1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "from": -1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "from": 5000,
+     "size": 6000
+    }
+   }
+  ],
+  "expect": "Unknown top-level search keys return 400 parsing_exception, negative size/from return 400 illegal_argument_exception, and from+size above 10000 fails with max_result_window error."
+ },
+ {
+  "name": "error_malformed_aggregations",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "n": {
+        "type": "integer"
+       },
+       "tag": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "n": 10,
+     "tag": "alpha"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "a": {
+       "fake_agg": {
+        "field": "n"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "a": {
+       "terms": {}
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "a": {
+       "histogram": {
+        "field": "n",
+        "interval": 0
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "a": {
+       "avg": {
+        "field": "tag"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "a": {
+       "range": {
+        "field": "n"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "expect": "Unknown aggregation types, missing required parameters (terms without field, range without ranges), zero histogram interval, and numeric metrics on keyword fields all return 400 errors."
+ },
+ {
+  "name": "error_wrong_http_methods_and_missing_index_search",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_search"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "x": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "x": 1
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_search"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_update/1",
+    "body": {
+     "doc": {
+      "x": 2
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_delete_by_query"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}",
+    "body": {
+     "x": 1
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_mapping"
+   }
+  ],
+  "expect": "Searching a missing index returns 404 index_not_found_exception, while wrong HTTP verbs (DELETE _search, PUT _update, GET _delete_by_query, POST index root, DELETE _mapping) return 405 Method Not Allowed."
+ }
+]

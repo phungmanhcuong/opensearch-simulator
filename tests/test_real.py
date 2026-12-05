@@ -8,7 +8,7 @@ import pytest
 from conftest import FIX, load, replay, scenario_files
 
 # share of scenarios that must agree, per recording file (measured; raise when a fix raises it)
-FLOORS = {"base.json": 1.0}
+FLOORS = {"base.json": 1.0, "gemini_r1a.json": 0.92, "gemini_r1b.json": 0.87}
 
 
 @pytest.mark.parametrize("name", scenario_files())
