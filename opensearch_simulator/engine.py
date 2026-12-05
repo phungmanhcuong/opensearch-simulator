@@ -446,12 +446,18 @@ class Index:
                         if spec is None:
                             continue
                         props[key] = spec
+                        fresh.add(id(spec))
+                    elif id(spec) in fresh and self._dynamic(v) is not None and \
+                            self._dynamic(v)["type"] != spec.get("type"):
+                        raise Failure(400, "illegal_argument_exception", f"mapper [{path}] cannot be changed from type "
+                                      f"[{spec.get('type')}] to [{self._dynamic(v)['type']}]")
                     if "properties" in spec:
                         raise Failure(400, "mapper_parsing_exception", f"object mapping for [{path}] tried to parse field "
                                       f"[{key}] as object, but found a concrete value")
                     put(path, spec, v)
 
         staged = copy.deepcopy(self.properties)
+        fresh: set = set()                                    # fields this document added to the mapping
         walk(expand(source), staged, "", self.dynamic)
         self.properties = staged
         self.last_nested = nested
@@ -620,7 +626,11 @@ class Engine(More):
         for part in expression.split(","):
             if part in ("_all", "*") or "*" in part:
                 pattern, before = "*" if part == "_all" else part, len(found)
+                wide = set(str(params.get("expand_wildcards", "open")).split(",")) & {"all", "closed"}
                 for name in sorted(self.indexes):
+                    if fnmatch.fnmatchcase(name, pattern) and self.indexes[name].closed and wide and not closed_ok:
+                        ix_ = self.indexes[name]
+                        raise Failure(400, "index_closed_exception", "closed", index=ix_.name, index_uuid=ix_.uuid)
                     if fnmatch.fnmatchcase(name, pattern) and (closed_ok or not self.indexes[name].closed):
                         add(name)
                 for alias, members in self.aliases.items():
@@ -667,6 +677,10 @@ class Engine(More):
         if params.get("version") is not None and re.fullmatch(r"-\d+", params["version"]) and \
                 not params.get("version_type", "internal").startswith("external"):
             problems.append(f"illegal version value [{params['version']}] for version type [INTERNAL]")
+        elif params.get("version") is not None and (api == "_update" or not params.get(
+                "version_type", "internal").startswith("external")):
+            problems.append("internal versioning can not be used for optimistic concurrency control. Please use "
+                            "`if_seq_no` and `if_primary_term` instead")
         if problems:
             raise Failure(400, "action_request_validation_exception", "Validation Failed: " + "".join(
                 f"{n}: {text};" for n, text in enumerate(problems, 1)))
@@ -695,6 +709,8 @@ class Engine(More):
         if not isinstance(q, dict) or len(q) != 1:
             return
         (name, spec), = q.items()
+        if name == "template" and self.major >= (2, 19) and isinstance(spec, dict):
+            return self._validate_query(spec)            # 2.19+: a template query is its inner query here
         if name not in self.KNOWN_QUERIES:
             if name in ("script", "script_score", "more_like_this", "geo_distance", "geo_bounding_box",
                         "has_child", "has_parent", "percolate", "knn", "neural", "span_term", "span_near", "boosting",
@@ -783,6 +799,9 @@ class Engine(More):
             body = {**body, "query": {"query_string": {
                 "query": params["q"], **({"default_field": params["df"]} if params.get("df") else {}),
                 **({"default_operator": params["default_operator"]} if params.get("default_operator") else {})}}}
+        for flag in ("version", "seq_no_primary_term"):
+            if params.get(flag) == "true" and flag not in body:
+                body = {**body, flag: True}
         if params.get("sort") and "sort" not in body:
             body = {**body, "sort": [{s.split(":")[0]: (s.split(":")[1] if ":" in s else "asc")} for s in params["sort"].split(",")]}
         if flt is not None:
@@ -826,7 +845,8 @@ class Engine(More):
                         if alias in self.indexes:
                             raise Failure(400, "invalid_alias_name_exception", f"Invalid alias name [{alias}]: an index or data "
                                           "stream exists with the same name as the alias", index=name)
-                        staged.setdefault(alias, {})[name] = {"filter": spec.get("filter"), "is_write_index": spec.get("is_write_index")}
+                        staged.setdefault(alias, {})[name] = {"filter": spec.get("filter"), "is_write_index": spec.get("is_write_index"),
+                                                              "is_hidden": spec.get("is_hidden")}
                     elif verb == "remove":
                         if name not in staged.get(alias, {}):
                             f = Failure(404, "aliases_not_found_exception", f"aliases [{alias}] missing")
@@ -881,7 +901,14 @@ class Engine(More):
                 if settings is not None:
                     flat = settings.get("index", {k.replace("index.", "", 1): v for k, v in settings.items()})
                     tpl["template"]["settings"] = {"index": {k: str(v) for k, v in flat.items()}}
-                tpl.setdefault("composed_of", [])
+                if "template" in tpl:                         # shown only for a template with a template part
+                    tpl.setdefault("composed_of", [])
+                    try:
+                        props = copy.deepcopy(((tpl.get("template") or {}).get("mappings") or {}).get("properties") or {})
+                        self._check_types(props, self.major)
+                        self._check_version_mapping(props)
+                    except Failure:
+                        raise bad(f"composable template [{name}] template after composition is invalid") from None
                 mine = tpl.get("index_patterns") or []
                 mine = [mine] if isinstance(mine, str) else mine
 
@@ -935,6 +962,8 @@ class Engine(More):
                          "unassigned_shards": n, "delayed_unassigned_shards": 0, "number_of_pending_tasks": 0,
                          "number_of_in_flight_fetch": 0, "task_max_waiting_in_queue_millis": 0,
                          "active_shards_percent_as_number": 50.0 if n else 100.0}
+        if head == "_cat" and parts[1:2] == ["aliases"] and "limit" in params:
+            raise bad(f"request [/{'/'.join(parts)}] contains unrecognized parameter: [limit]")
         if head == "_cat" and len(parts) > 1 and parts[1] in ("indices", "count", "aliases"):
             return 200, self._cat(parts[1], parts[2] if len(parts) > 2 else "*", params)
         if head == "_settings" and method == "GET":
@@ -1172,7 +1201,7 @@ class Engine(More):
         if parts[0] == "_bulk":
             return self._bulk(None, params, body)
         if parts[0] == "_mget":
-            return self._mget(None, body or {})
+            return self._mget(None, body or {}, params)
         if parts[0] == "_refresh":
             return 200, {"_shards": {"total": 2 * len(self.indexes), "successful": len(self.indexes), "failed": 0}}
         if parts[0].startswith("_"):
@@ -1280,6 +1309,10 @@ class Engine(More):
                 return 200, {"acknowledged": True}
         if api in ("_close", "_open") and method == "POST":
             ix = self._need(name)
+            if api == "_close" and ix.closed:                # already closed: nothing to acknowledge for it
+                return 200, {"acknowledged": True, "shards_acknowledged": False, "indices": {}}
+            if api == "_close":
+                ix.settings["verified_before_close"] = "true"
             ix.closed = api == "_close"
             return 200, ({"acknowledged": True, "shards_acknowledged": True, "indices": {ix.name: {"closed": True}}}
                          if ix.closed else {"acknowledged": True, "shards_acknowledged": True})
@@ -1310,6 +1343,8 @@ class Engine(More):
             status, got = self._get(self._need(name), parts[2], params)
             if status == 404:
                 raise Failure(404, "resource_not_found_exception", f"Document not found [{name}]/[{parts[2]}]")
+            if (getattr(self._need(name), "source_spec", None) or {}).get("enabled") is False:
+                raise Failure(404, "resource_not_found_exception", f"Source not found [{name}]/[{parts[2]}]")
             return 200, got.get("_source", {})
         if api == "_update" and len(parts) == 3 and method == "POST":
             upsert = isinstance(body, dict) and ("upsert" in body or body.get("doc_as_upsert"))
@@ -1331,9 +1366,9 @@ class Engine(More):
         if api == "_bulk":
             return self._bulk(name, params, body)
         if api == "_mget":
-            return self._mget(name, body or {})
+            return self._mget(name, body or {}, params)
         if api == "_refresh":
-            self._need(name)
+            self._usable(self._need(name))
             return 200, {"_shards": WRITE_SHARDS}
         if api == "_search" and parts[2:3] == ["point_in_time"] and method == "POST":
             return 200, self._pit_open(name, params)
@@ -1348,6 +1383,8 @@ class Engine(More):
             return 200, self._run_search(name, body or {}, params)
         if api == "_count" and method in ("GET", "POST"):
             return self._count(name, body or {}, params)
+        if api in ("_delete_by_query", "_update_by_query") and params.get("conflicts", "abort") not in ("abort", "proceed"):
+            raise bad(f'conflicts may only be "proceed" or "abort" but was [{params["conflicts"]}]')
         if api == "_delete_by_query" and method == "POST":
             if "query" not in (body or {}):
                 raise Failure(400, "action_request_validation_exception", "Validation Failed: 1: query is missing;")
@@ -1355,7 +1392,7 @@ class Engine(More):
             for ix, flt in self._resolve(name, params):
                 self._usable(ix, write=True)
                 query = body["query"] if flt is None else {"bool": {"must": [body["query"]], "filter": [flt]}}
-                hit = self._matching(ix, query)
+                hit = self._limited(ix, query, body, params)
                 for doc_id, _ in hit:
                     self._delete(ix, doc_id, {})
                 total += len(hit)
@@ -1371,7 +1408,7 @@ class Engine(More):
                 query = (body or {}).get("query")
                 if flt is not None:
                     query = {"bool": {"must": [query or {"match_all": {}}], "filter": [flt]}}
-                hit = self._matching(ix, query)
+                hit = self._limited(ix, query, body or {}, params)
                 total += len(hit)
                 for doc_id, _ in hit:
                     source, op = ix.docs[doc_id]["source"], "index"
@@ -1403,6 +1440,18 @@ class Engine(More):
         f.body = lambda index=None: {"error": f"Incorrect HTTP method for uri [{uri}] and method [{method}], allowed: "
                                               f"[{allowed}]", "status": 405}
         return f
+
+    def _limited(self, ix, query, body: dict, params: dict) -> list:
+        """The documents a by-query call works on: in the order of its sort, at most max_docs of them."""
+        hit = self._matching(ix, query)
+        if body.get("sort"):
+            self._search(ix, {"query": query or {"match_all": {}}, "sort": body["sort"], "size": 10000,
+                              "_source": False}, {})
+            order = list(self._last_page)
+            rank = {k: n for n, k in enumerate(order)}
+            hit = sorted(hit, key=lambda h: rank.get(h[0], len(rank)))
+        limit = params.get("max_docs", body.get("max_docs"))
+        return hit[:int(limit)] if limit is not None else hit
 
     @staticmethod
     def _by_query(total: int, deleted: int = 0, updated: Optional[int] = None) -> dict:
@@ -1464,6 +1513,7 @@ class Engine(More):
         analysis.check_mapping(mappings.get("properties") or {}, defs)
         ix = Index(name, mappings)
         ix.major = self.major
+        ix.source_spec = mappings.get("_source") if isinstance(mappings.get("_source"), dict) else None
         ix.analysis = defs
         self.indexes[name] = ix
         for source in (template.get("settings") or {}, body.get("settings") or {}):
@@ -1700,6 +1750,14 @@ class Engine(More):
     def _update(self, ix: Index, doc_id: str, body: dict, params: dict) -> tuple:
         self._usable(ix, write=True)
         doc = ix.docs.get(doc_id)
+        if params.get("if_seq_no") is not None and doc is not None and (
+                doc["seq"] != int(params["if_seq_no"]) or int(params.get("if_primary_term", 1)) != 1):
+            raise Failure(409, "version_conflict_engine_exception", f"[{doc_id}]: version conflict, required seqNo "
+                          f"[{params['if_seq_no']}], primary term [{params.get('if_primary_term', 1)}]. current document "
+                          f"has seqNo [{doc['seq']}] and primary term [1]", index=ix.name, shard="0", index_uuid=ix.uuid)
+        if doc is not None and (getattr(ix, "source_spec", None) or {}).get("enabled") is False:
+            raise Failure(400, "document_source_missing_exception", f"[{doc_id}]: document source missing",
+                          index=ix.name, shard="0", index_uuid=ix.uuid)
         if "script" in body:
             created = doc is None
             if created and "upsert" not in body:
@@ -1742,7 +1800,8 @@ class Engine(More):
                          "_shards": {"total": 0, "successful": 0, "failed": 0}, "_seq_no": doc["seq"], "_primary_term": 1}
         return 200, self._refreshed(self._store(ix, doc_id, merged), params)
 
-    def _mget(self, name, body: dict) -> tuple:
+    def _mget(self, name, body: dict, params: Optional[dict] = None) -> tuple:
+        params = {k: v for k, v in (params or {}).items() if k in ("_source", "_source_includes", "_source_excludes")}
         rows = []
         specs = body.get("docs") or [{"_id": i} for i in body.get("ids") or []]
         for spec in specs:
@@ -1752,7 +1811,11 @@ class Engine(More):
                     "index": target, "resource.id": target, "resource.type": "index_expression", "index_uuid": "_na_"})
                 rows.append({"_index": target, "_id": str(spec["_id"]), "error": err.body()["error"]})
                 continue
-            got = self._get(self.indexes[target], str(spec["_id"]), {})[1]
+            try:
+                got = self._get(self.indexes[target], str(spec["_id"]), params)[1]
+            except Failure as f:
+                rows.append({"_index": target, "_id": str(spec["_id"]), "error": f.body()["error"]})
+                continue
             if "_source" in got and "_source" in spec:
                 source = self._source(got["_source"], spec["_source"])
                 if source is None:
@@ -1775,6 +1838,14 @@ class Engine(More):
                           f"but found [{found}]" if found else
                           f"Malformed action/metadata line [{at + 1}], expected FIELD_NAME but found [END_OBJECT]")
             at += 1 if found == "delete" else 2
+        long_ids = [str(line[next(iter(line))].get("_id")) for line in lines
+                    if isinstance(line, dict) and len(line) == 1 and next(iter(line)) in ("index", "create", "update", "delete")
+                    and isinstance(line[next(iter(line))], dict) and line[next(iter(line))].get("_id") is not None
+                    and len(str(line[next(iter(line))]["_id"]).encode()) > 512]
+        if long_ids:
+            raise Failure(400, "action_request_validation_exception", "Validation Failed: " + "".join(
+                f"{n}: id [{d}] is too long, must be no longer than 512 bytes but was: {len(d.encode())};"
+                for n, d in enumerate(long_ids, 1)))
         items, errors, i = [], False, 0
         while i < len(lines):
             (action, meta), = lines[i].items()
@@ -1785,7 +1856,9 @@ class Engine(More):
                 if action in ("index", "create"):
                     source = lines[i]
                     i += 1
-                    status, out = self._index_doc(self._write_index(index), doc_id, source, params,
+                    own = {**params, **{k: str(meta[k]) for k in ("if_seq_no", "if_primary_term", "version",
+                                                                         "version_type") if meta.get(k) is not None}}
+                    status, out = self._index_doc(self._write_index(index), doc_id, source, own,
                                                   create=action == "create")
                 elif action == "update":
                     source = lines[i]
@@ -1891,6 +1964,8 @@ class Engine(More):
                                   cause={"type": "illegal_argument_exception", "reason": why})
         if name in ("term", "terms", "prefix", "wildcard", "fuzzy", "regexp") and isinstance(spec, dict) and ix.analysis:
             spec = self._normalized(ix, name, spec)
+        if name == "template" and self.major >= (2, 19) and isinstance(spec, dict):
+            return self._query(ix, spec)
         if name == "match_all":
             return {i: float32(spec.get("boost", 1.0)) for i in ix.docs}
         if name == "match_none":
