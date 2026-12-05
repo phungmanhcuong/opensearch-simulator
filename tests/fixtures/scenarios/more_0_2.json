@@ -1,0 +1,2247 @@
+[
+ {
+  "name": "scroll_and_point_in_time",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "expect": "hand-written",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "n": {
+        "type": "integer"
+       },
+       "tag": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "n": 1,
+      "tag": "a"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "n": 2,
+      "tag": "b"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "n": 3,
+      "tag": "a"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "n": 4,
+      "tag": "b"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "n": 5,
+      "tag": "a"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "6"
+      }
+     },
+     {
+      "n": 6,
+      "tag": "b"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "7"
+      }
+     },
+     {
+      "n": 7,
+      "tag": "a"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search?scroll=1m",
+    "body": {
+     "size": 3,
+     "sort": [
+      {
+       "n": "asc"
+      }
+     ],
+     "_source": [
+      "n"
+     ]
+    },
+    "keep": {
+     "sid": "_scroll_id"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_search/scroll",
+    "body": {
+     "scroll": "1m",
+     "scroll_id": "${sid}"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/8?refresh=true",
+    "body": {
+     "n": 8,
+     "tag": "a"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_search/scroll",
+    "body": {
+     "scroll": "1m",
+     "scroll_id": "${sid}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_search/scroll",
+    "body": {
+     "scroll": "1m",
+     "scroll_id": "${sid}"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_search/scroll",
+    "body": {
+     "scroll_id": "${sid}"
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/_search/scroll",
+    "body": {
+     "scroll_id": "${sid}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_search/scroll",
+    "body": {
+     "scroll": "1m",
+     "scroll_id": "${sid}"
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/_search/scroll",
+    "body": {
+     "scroll_id": "${sid}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_search/scroll",
+    "body": {
+     "scroll": "1m",
+     "scroll_id": "notascrollid"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_search/scroll",
+    "body": {
+     "scroll": "1m"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search?scroll=1m",
+    "body": {
+     "size": 2,
+     "from": 2,
+     "sort": [
+      {
+       "n": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search?scroll=1m",
+    "body": {
+     "size": 0
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search?scroll=1m",
+    "body": {
+     "size": 2,
+     "query": {
+      "term": {
+       "tag": "a"
+      }
+     },
+     "sort": [
+      "_doc"
+     ],
+     "_source": false
+    },
+    "keep": {
+     "s2": "_scroll_id"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_search/scroll",
+    "body": {
+     "scroll": "1m",
+     "scroll_id": "${s2}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_search/scroll",
+    "body": {
+     "scroll": "1m",
+     "scroll_id": "${s2}"
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/_search/scroll",
+    "body": {
+     "scroll_id": [
+      "${s2}"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search?scroll=bad",
+    "body": {
+     "size": 2
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search/point_in_time?keep_alive=1m",
+    "keep": {
+     "pid": "pit_id"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/9?refresh=true",
+    "body": {
+     "n": 9,
+     "tag": "b"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_search",
+    "body": {
+     "pit": {
+      "id": "${pid}",
+      "keep_alive": "1m"
+     },
+     "size": 3,
+     "sort": [
+      {
+       "n": "desc"
+      }
+     ],
+     "_source": false,
+     "track_total_hits": true
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_search",
+    "body": {
+     "pit": {
+      "id": "${pid}"
+     },
+     "size": 3,
+     "sort": [
+      {
+       "n": "desc"
+      }
+     ],
+     "search_after": [
+      6
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "track_total_hits": true
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "pit": {
+      "id": "${pid}"
+     },
+     "size": 1
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/_search/point_in_time",
+    "body": {
+     "pit_id": [
+      "${pid}"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_search",
+    "body": {
+     "pit": {
+      "id": "${pid}"
+     },
+     "size": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search/point_in_time"
+   },
+   {
+    "method": "DELETE",
+    "path": "/_search/point_in_time",
+    "body": {
+     "pit_id": [
+      "notapit"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "normalizers_and_custom_analyzers",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index"
+  },
+  "expect": "hand-written",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "analysis": {
+       "normalizer": {
+        "lc": {
+         "type": "custom",
+         "filter": [
+          "lowercase",
+          "asciifolding"
+         ]
+        }
+       },
+       "filter": {
+        "auto": {
+         "type": "edge_ngram",
+         "min_gram": 2,
+         "max_gram": 5
+        },
+        "mystop": {
+         "type": "stop",
+         "stopwords": [
+          "the",
+          "of"
+         ]
+        }
+       },
+       "analyzer": {
+        "folded": {
+         "type": "custom",
+         "tokenizer": "standard",
+         "filter": [
+          "lowercase",
+          "asciifolding",
+          "mystop"
+         ]
+        },
+        "prefixes": {
+         "type": "custom",
+         "tokenizer": "standard",
+         "filter": [
+          "lowercase",
+          "auto"
+         ]
+        },
+        "ws_lower": {
+         "type": "custom",
+         "tokenizer": "whitespace",
+         "filter": [
+          "lowercase"
+         ]
+        },
+        "kw_trim": {
+         "type": "custom",
+         "tokenizer": "keyword",
+         "filter": [
+          "trim",
+          "uppercase"
+         ]
+        }
+       }
+      }
+     },
+     "mappings": {
+      "properties": {
+       "brand": {
+        "type": "keyword",
+        "normalizer": "lc"
+       },
+       "title": {
+        "type": "text",
+        "analyzer": "folded"
+       },
+       "name": {
+        "type": "text",
+        "analyzer": "prefixes",
+        "search_analyzer": "standard"
+       },
+       "code": {
+        "type": "text",
+        "analyzer": "ws_lower"
+       },
+       "plain": {
+        "type": "text",
+        "analyzer": "whitespace"
+       },
+       "simple": {
+        "type": "text",
+        "analyzer": "simple"
+       },
+       "stopped": {
+        "type": "text",
+        "analyzer": "stop"
+       },
+       "whole": {
+        "type": "text",
+        "analyzer": "keyword"
+       },
+       "n": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "brand": "Caf\u00e9 Noir",
+      "title": "The History of Caf\u00e9 Culture",
+      "name": "Wireless Mouse",
+      "code": "AB-12 cd_34",
+      "plain": "Quick-Brown FOX",
+      "simple": "R2D2 beats C-3PO",
+      "stopped": "The quick and the dead",
+      "whole": "New York",
+      "n": 1
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "brand": "cafe noir",
+      "title": "Coffee of the World",
+      "name": "Wired Keyboard",
+      "code": "ab-12 EF",
+      "plain": "quick brown fox",
+      "simple": "r d beats c po",
+      "stopped": "quick dead",
+      "whole": "new york",
+      "n": 2
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "brand": "ACME",
+      "title": "Th\u00e9 vert",
+      "name": "Mousepad",
+      "code": "zz",
+      "plain": "Fox",
+      "simple": "x",
+      "stopped": "and",
+      "whole": "York",
+      "n": 3
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "brand": "CAF\u00c9 NOIR"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "terms": {
+       "brand": [
+        "Acme"
+       ]
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "b": {
+       "terms": {
+        "field": "brand"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      {
+       "brand": "desc"
+      },
+      {
+       "n": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "prefix": {
+       "brand": "CAF"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "wildcard": {
+       "brand": "*NOIR"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "brand": "Cafe Noir"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "title": "cafe"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "title": "the"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "title": "THE vert"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_phrase": {
+       "title": "history cafe"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_phrase": {
+       "title": "history of cafe"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "title": "the"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "name": "wi"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "name": "mouse"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "name": "mousepad"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "name": "w"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "name": "keybo"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "code": "AB-12"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "code": "ab"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "plain": "fox"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "plain": "Quick-Brown"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "simple": "r2d2"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "simple": "c"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "stopped": "the"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "stopped": "the dead"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_phrase": {
+       "stopped": "quick dead"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "whole": "New York"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "whole": "York"
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "title": {
+        "query": "CAF\u00c9",
+        "analyzer": "keyword"
+       }
+      }
+     },
+     "sort": [
+      "n"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_analyze",
+    "body": {
+     "analyzer": "folded",
+     "text": "The Caf\u00e9 of TH\u00c9"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_analyze",
+    "body": {
+     "analyzer": "prefixes",
+     "text": "Wireless Go"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_analyze",
+    "body": {
+     "field": "brand",
+     "text": "Caf\u00e9 NOIR"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_analyze",
+    "body": {
+     "analyzer": "kw_trim",
+     "text": "  new york "
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_analyze",
+    "body": {
+     "normalizer": "lc",
+     "text": "\u00dcber \u00d1and\u00fa"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_analyze",
+    "body": {
+     "tokenizer": "whitespace",
+     "filter": [
+      "lowercase",
+      {
+       "type": "edge_ngram",
+       "min_gram": 1,
+       "max_gram": 3
+      }
+     ],
+     "text": "Hello WORLD"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_analyze",
+    "body": {
+     "tokenizer": "standard",
+     "filter": [
+      "asciifolding",
+      "uppercase"
+     ],
+     "text": "cr\u00e8me br\u00fbl\u00e9e, s'il"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_analyze",
+    "body": {
+     "analyzer": "stop",
+     "text": "The Quick and THE dead 42"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_analyze",
+    "body": {
+     "tokenizer": "letter",
+     "filter": [
+      "nosuchfilter"
+     ],
+     "text": "a"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_analyze",
+    "body": {
+     "analyzer": "nosuch",
+     "text": "a"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "k": {
+        "type": "keyword",
+        "normalizer": "nosuch"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "k": {
+        "type": "text",
+        "analyzer": "nosuch"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "body": {
+     "settings": {
+      "analysis": {
+       "analyzer": {
+        "x": {
+         "type": "custom",
+         "tokenizer": "standard",
+         "filter": [
+          "nosuch"
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "body": {
+     "settings": {
+      "analysis": {
+       "normalizer": {
+        "x": {
+         "type": "custom",
+         "filter": [
+          "stop"
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "function_score_basics",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "expect": "hand-written",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "t": {
+        "type": "text"
+       },
+       "likes": {
+        "type": "integer"
+       },
+       "cat": {
+        "type": "keyword"
+       },
+       "n": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "t": "red apple",
+      "likes": 0,
+      "cat": "fruit",
+      "n": 1
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "t": "green apple pie",
+      "likes": 9,
+      "cat": "dessert",
+      "n": 2
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "t": "apple apple",
+      "likes": 99,
+      "cat": "fruit",
+      "n": 3
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "t": "banana",
+      "cat": "fruit",
+      "n": 4
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "query": {
+        "match_all": {}
+       },
+       "field_value_factor": {
+        "field": "likes",
+        "missing": 1
+       }
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "query": {
+        "match_all": {}
+       },
+       "field_value_factor": {
+        "field": "likes",
+        "factor": 2,
+        "modifier": "log1p",
+        "missing": 0
+       }
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "query": {
+        "match_all": {}
+       },
+       "field_value_factor": {
+        "field": "likes",
+        "modifier": "sqrt",
+        "missing": 4
+       },
+       "boost_mode": "replace"
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "query": {
+        "match_all": {}
+       },
+       "field_value_factor": {
+        "field": "likes"
+       }
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "query": {
+        "match": {
+         "t": "apple"
+        }
+       },
+       "field_value_factor": {
+        "field": "likes",
+        "modifier": "log1p",
+        "missing": 0
+       },
+       "boost_mode": "sum"
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "query": {
+        "match": {
+         "t": "apple"
+        }
+       },
+       "weight": 3
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "query": {
+        "constant_score": {
+         "filter": {
+          "term": {
+           "cat": "fruit"
+          }
+         },
+         "boost": 2
+        }
+       },
+       "functions": [
+        {
+         "filter": {
+          "term": {
+           "n": 3
+          }
+         },
+         "weight": 10
+        },
+        {
+         "filter": {
+          "range": {
+           "likes": {
+            "gte": 0
+           }
+          }
+         },
+         "weight": 4
+        }
+       ]
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "query": {
+        "match_all": {}
+       },
+       "functions": [
+        {
+         "filter": {
+          "term": {
+           "cat": "fruit"
+          }
+         },
+         "weight": 10
+        },
+        {
+         "filter": {
+          "range": {
+           "n": {
+            "gte": 3
+           }
+          }
+         },
+         "weight": 4
+        }
+       ],
+       "score_mode": "sum"
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "query": {
+        "match_all": {}
+       },
+       "functions": [
+        {
+         "filter": {
+          "term": {
+           "cat": "fruit"
+          }
+         },
+         "weight": 10
+        },
+        {
+         "filter": {
+          "range": {
+           "n": {
+            "gte": 3
+           }
+          }
+         },
+         "weight": 4
+        }
+       ],
+       "score_mode": "max",
+       "boost_mode": "sum"
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "query": {
+        "match_all": {}
+       },
+       "functions": [
+        {
+         "filter": {
+          "term": {
+           "cat": "fruit"
+          }
+         },
+         "weight": 10
+        },
+        {
+         "filter": {
+          "range": {
+           "n": {
+            "gte": 3
+           }
+          }
+         },
+         "weight": 4
+        }
+       ],
+       "score_mode": "first",
+       "boost_mode": "replace"
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "query": {
+        "match_all": {}
+       },
+       "functions": [
+        {
+         "filter": {
+          "term": {
+           "cat": "fruit"
+          }
+         },
+         "weight": 10
+        },
+        {
+         "filter": {
+          "range": {
+           "n": {
+            "gte": 3
+           }
+          }
+         },
+         "weight": 4
+        }
+       ],
+       "score_mode": "avg"
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "query": {
+        "match_all": {}
+       },
+       "functions": [
+        {
+         "filter": {
+          "term": {
+           "cat": "fruit"
+          }
+         },
+         "weight": 10
+        },
+        {
+         "filter": {
+          "range": {
+           "n": {
+            "gte": 3
+           }
+          }
+         },
+         "weight": 4
+        }
+       ],
+       "score_mode": "min",
+       "max_boost": 5
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "query": {
+        "match_all": {}
+       },
+       "functions": [
+        {
+         "field_value_factor": {
+          "field": "n"
+         },
+         "weight": 2
+        },
+        {
+         "filter": {
+          "term": {
+           "cat": "dessert"
+          }
+         },
+         "weight": 100
+        }
+       ],
+       "score_mode": "sum",
+       "boost_mode": "replace",
+       "min_score": 7
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "functions": [
+        {
+         "filter": {
+          "term": {
+           "cat": "dessert"
+          }
+         },
+         "weight": 5
+        }
+       ]
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "query": {
+        "match_all": {}
+       },
+       "boost": 2,
+       "weight": 3
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "query": {
+        "match_all": {}
+       },
+       "field_value_factor": {
+        "field": "nosuch"
+       }
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "query": {
+        "match_all": {}
+       },
+       "field_value_factor": {
+        "field": "t"
+       }
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "query": {
+        "match_all": {}
+       },
+       "functions": [
+        {
+         "weight": 2
+        }
+       ],
+       "weight": 3
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "query": {
+        "match_all": {}
+       },
+       "score_mode": "bogus",
+       "weight": 3
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "query": {
+        "match_all": {}
+       },
+       "field_value_factor": {
+        "field": "likes",
+        "modifier": "ln",
+        "missing": 1
+       }
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "function_score": {
+       "query": {
+        "match_all": {}
+       },
+       "field_value_factor": {
+        "field": "likes",
+        "modifier": "reciprocal",
+        "missing": 1
+       }
+      }
+     },
+     "_source": false
+    }
+   }
+  ]
+ },
+ {
+  "name": "client_calls_inner_hits_and_ranks",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "expect": "hand-written",
+  "steps": [
+   {
+    "method": "HEAD",
+    "path": "/"
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "name": {
+        "type": "keyword"
+       },
+       "ms": {
+        "type": "integer"
+       },
+       "items": {
+        "type": "nested",
+        "properties": {
+         "sku": {
+          "type": "keyword"
+         },
+         "qty": {
+          "type": "integer"
+         },
+         "color": {
+          "type": "keyword"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}"
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "name": "shirt",
+      "items": [
+       {
+        "sku": "A1",
+        "qty": 2,
+        "color": "red"
+       },
+       {
+        "sku": "B2",
+        "qty": 5,
+        "color": "blue"
+       }
+      ],
+      "ms": 10
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "name": "hat",
+      "items": [
+       {
+        "sku": "A1",
+        "qty": 7,
+        "color": "blue"
+       }
+      ],
+      "ms": 20
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "name": "sock",
+      "items": [],
+      "ms": 30
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "name": "belt",
+      "ms": 40
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "name": "scarf",
+      "items": [
+       {
+        "sku": "C3",
+        "qty": 1,
+        "color": "red"
+       }
+      ],
+      "ms": 100
+     }
+    ]
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}/_source/1"
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}/_doc/99"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_refresh"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "nested": {
+       "path": "items",
+       "query": {
+        "term": {
+         "items.color": "blue"
+        }
+       },
+       "inner_hits": {}
+      }
+     },
+     "sort": [
+      "ms"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "nested": {
+       "path": "items",
+       "query": {
+        "range": {
+         "items.qty": {
+          "gte": 2
+         }
+        }
+       },
+       "inner_hits": {
+        "name": "big",
+        "size": 1,
+        "sort": [
+         {
+          "items.qty": "desc"
+         }
+        ],
+        "_source": [
+         "items.sku"
+        ]
+       }
+      }
+     },
+     "sort": [
+      "ms"
+     ],
+     "_source": [
+      "name"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "bool": {
+       "must_not": {
+        "nested": {
+         "path": "items",
+         "query": {
+          "term": {
+           "items.color": "red"
+          }
+         }
+        }
+       }
+      }
+     },
+     "sort": [
+      "ms"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "it": {
+       "nested": {
+        "path": "items"
+       },
+       "aggs": {
+        "by_color": {
+         "terms": {
+          "field": "items.color"
+         },
+         "aggs": {
+          "docs": {
+           "reverse_nested": {}
+          },
+          "q": {
+           "sum": {
+            "field": "items.qty"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "it": {
+       "nested": {
+        "path": "items"
+       },
+       "aggs": {
+        "red": {
+         "filter": {
+          "term": {
+           "items.color": "red"
+          }
+         },
+         "aggs": {
+          "back": {
+           "reverse_nested": {},
+           "aggs": {
+            "m": {
+             "max": {
+              "field": "ms"
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "r": {
+       "percentile_ranks": {
+        "field": "ms",
+        "values": [
+         10,
+         25,
+         40,
+         1000
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "r": {
+       "percentile_ranks": {
+        "field": "ms",
+        "values": [
+         30
+        ],
+        "keyed": false
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "p": {
+       "percentiles": {
+        "field": "ms",
+        "percents": [
+         50,
+         90
+        ],
+        "keyed": false
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 10001
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "from": 9999,
+     "size": 2
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 1,
+     "track_total_hits": false,
+     "sort": [
+      "ms"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 1,
+     "track_total_hits": 2,
+     "sort": [
+      "ms"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 2,
+     "sort": [
+      "ms"
+     ],
+     "track_scores": true,
+     "_source": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_search?size=1&from=1&_source=false&sort=ms:desc"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search?rest_total_hits_as_int=true",
+    "body": {
+     "size": 0
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search?typed_keys=true",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "m": {
+       "max": {
+        "field": "ms"
+       }
+      },
+      "t": {
+       "terms": {
+        "field": "name",
+        "size": 1
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1?_source_includes=name"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1?realtime=false&_source=false"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count?q=name:hat"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search?allow_no_indices=maybe",
+    "body": {
+     "size": 0
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search?nosuchparam=1",
+    "body": {
+     "size": 0
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/7?refresh=wait_for",
+    "body": {
+     "name": "x",
+     "ms": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/7?refresh=yes",
+    "body": {
+     "name": "x",
+     "ms": 1
+    }
+   }
+  ]
+ }
+]

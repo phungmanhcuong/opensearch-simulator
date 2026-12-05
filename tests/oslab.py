@@ -14,8 +14,12 @@ import urllib.request
 import uuid
 
 PREFIX = "simtest-"
-VOLATILE = {"took", "uuid", "creation_date", "provided_name", "index_uuid", "node", "line", "col"}
-GLOBAL_PATHS = ("/_bulk", "/_mget", "/_msearch", "/_refresh", "/_analyze")
+VOLATILE = {"took", "uuid", "creation_date", "provided_name", "index_uuid", "node", "line", "col", "_scroll_id", "pit_id",
+            "creation_time"}
+GLOBAL_PATHS = ("/_bulk", "/_mget", "/_msearch", "/_refresh", "/_analyze", "/_aliases", "/_reindex", "/_cluster/health",
+                "/", "/_search/scroll", "/_search/point_in_time", "/_search")   # /_search only with a point in time (see run)
+OWNED_PATHS = ("_alias", "_index_template", "_cat/indices", "_cat/count", "_cat/aliases")     # /<these>/<a name of the scenario>
+HARMLESS = ("nosuch-index-zz", "Bad_Name", "_bad")      # names that must not exist or cannot be created
 
 
 class NotAllowed(Exception):
@@ -40,8 +44,13 @@ def check(path: str, names: dict):
     first = path.split("?")[0].strip("/").split("/")[0]
     if path.split("?")[0] in GLOBAL_PATHS:
         return
+    plain = path.split("?")[0].strip("/")
+    for owned in OWNED_PATHS:
+        if plain.startswith(owned + "/"):
+            first = plain[len(owned) + 1:].split("/")[0]
     targets = first.split(",")
-    if not first or any(t not in names.values() for t in targets):
+    mine = tuple(names.values())
+    if not first or any(not (t in HARMLESS or t.startswith(mine)) for t in targets):
         raise NotAllowed(f"path {path!r} does not start with an index of this scenario")
 
 
@@ -66,17 +75,25 @@ def http_target(base: str):
 
 def run(scenario: dict, send, run_id: str = "") -> dict:
     run_id = run_id or uuid.uuid4().hex[:10]
-    names = names_for(scenario, run_id)
-    steps = []
+    owned = names_for(scenario, run_id)
+    names, kept, steps = dict(owned), {}, []               # names also holds values kept from answers (scroll ids)
     for st in scenario["steps"]:
         path = _fill(st["path"], names)
-        check(path, names)
+        check(path, owned)
+        if st["path"].split("?")[0] == "/_search" and "pit" not in (st.get("body") or {}):
+            raise NotAllowed("/_search without an index needs a point in time")
+        if st["path"].split("?")[0] in ("/_aliases", "/_reindex") and isinstance(st.get("body"), dict):
+            raw = json.dumps(_fill(st["body"], names))       # these change indexes named in the body: only our own
+            for found in re.findall(r'"(?:index|alias)"\s*:\s*"([^"]+)"', raw) + re.findall(r'"(?:indices|aliases)"\s*:\s*\[([^\]]*)\]', raw):
+                for one in re.findall(r'[^",\s]+', found):
+                    if not (one.startswith(tuple(owned.values())) or one in HARMLESS):
+                        raise NotAllowed(f"{st['path']} names {one!r}")
         if "ndjson" in st:
             lines = _fill(st["ndjson"], names)
             for line in lines[::1]:
                 for action in ("index", "create", "update", "delete"):
                     if isinstance(line, dict) and set(line) == {action} and "_index" in line[action] \
-                            and line[action]["_index"] not in names.values():
+                            and not str(line[action]["_index"]).startswith(tuple(owned.values())):
                         raise NotAllowed(f"bulk action on {line[action]['_index']!r}")
             body = "".join(json.dumps(x) + "\n" for x in lines)
         else:
@@ -85,23 +102,29 @@ def run(scenario: dict, send, run_id: str = "") -> dict:
             status, answer = send(st["method"].upper(), path, body)
         except Exception as e:  # noqa: BLE001  (a simulator that raises is a result: it counts as a difference)
             status, answer = None, {"crash": type(e).__name__, "message": str(e)[:160]}
+        for var, key in (st.get("keep") or {}).items():
+            got = answer.get(key) if isinstance(answer, dict) else None
+            names[var] = kept[var] = got if isinstance(got, str) else "missing-" + var
         steps.append({"method": st["method"].upper(), "path": st["path"], "status": status, "response": answer})
-    return {"name": scenario["name"], "service": "opensearch", "names": names, "steps": steps}
+    return {"name": scenario["name"], "service": "opensearch", "names": owned, "kept": kept, "steps": steps}
 
 
 def cleanup(send, names: dict):
     for n in names.values():
-        send("DELETE", "/" + n, None)
+        send("DELETE", "/" + n + "*", None)
+        send("DELETE", "/_index_template/" + n, None)
 
 
 def mask(record: dict) -> dict:
     names = {v: "${" + k + "}" for k, v in record["names"].items()}
+    names.update({v: "${" + k + "}" for k, v in (record.get("kept") or {}).items() if v})
 
     def text(s: str) -> str:
         for real, ph in names.items():
             s = s.replace(real, ph)
         s = re.sub(r"/[A-Za-z0-9_-]{22}\]", "/<uuid>]", s)
         s = re.sub(r"\[\d+:\d+\]", "[<pos>]", s)
+        s = re.sub(r"No search context found for id \[\d+\]", "No search context found for id [<ctx>]", s)
         return re.sub(PREFIX + r"[0-9a-f]{10}-", PREFIX + "<run>-", s)
 
     def walk(v, key=None):

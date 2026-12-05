@@ -30,8 +30,10 @@ the documentation: every response in the test suite was recorded from a real Ope
 | 🔌 **Any HTTP client** | `with Simulator() as sim:` gives a `sim.url`; `opensearch-py`, `requests`, `curl` work unchanged |
 | 🎯 **Recorded from real OpenSearch** | Scenarios run on OpenSearch 2.19.1, kept as fixtures; the tests replay every one |
 | 📐 **Real BM25 scores** | Term statistics, field lengths as Lucene stores them, boosts, `bool` sums: the same `_score` and order |
-| 🧩 **Query DSL and aggregations** | `match`, `term`, `range`, `bool`, `multi_match`, sorting, `search_after`, `terms` / metric / `range` / `histogram` aggregations |
-| 🚫 **Says what it lacks** | An API, query, aggregation or field type outside its scope raises `NotSimulated` (HTTP 501) with its name; mapping parameters are the exception, see [limits](docs/limits.md) |
+| 🧩 **Query DSL and aggregations** | `match`, `term`, `range`, `bool`, `multi_match`, `query_string`, `nested`, `function_score`, fuzzy and prefix queries; `terms`, `date_histogram`, `composite`, `top_hits`, percentiles and pipeline aggregations |
+| 🔤 **Analysis** | Custom analyzers, normalizers, `edge_ngram` for autocomplete, stop words, `asciifolding`; `_analyze` |
+| 🗂️ **What applications set up** | Aliases with filters and write indexes, index templates, `_reindex`, `_bulk`, scroll, point in time, `_msearch`, highlighting, scripted updates, compare-and-set |
+| 🚫 **Says what it lacks** | An API, query, aggregation or field type outside its scope raises `NotSimulated` (HTTP 501) with its name |
 
 ## Installation
 
@@ -111,17 +113,17 @@ Details: [how it works](docs/how-it-works.md) and [what real OpenSearch does](do
 ## How close is it to real OpenSearch?
 
 <!-- scores -->
-Held-out scenarios (40 scenarios, 261 requests; the engine was frozen before they were written and not changed after):
+Held-out scenarios (40 scenarios, 283 requests; the engine was frozen before they were written and not changed after):
 
 | | opensearch-simulator |
 |---|---|
-| Scenarios that agree with real OpenSearch | 22 of 40 |
-| Requests with the same outcome (success, or the same error) | 96.2% |
-| Requests with the same outcome and the same result | 86.6% |
+| Scenarios that agree with real OpenSearch | 31 of 40 |
+| Requests with the same outcome (success, or the same error) | 99.6% |
+| Requests with the same outcome and the same result | 95.4% |
 <!-- /scores -->
 
 > [!NOTE]
-> The first-run numbers in the [comparison](docs/comparison.md) are the ones to expect on requests nobody has recorded yet. Not simulated: analyzers other than `standard`, nested and geo types, scripts, highlighting, scroll, aliases, cluster APIs; see [limits](docs/limits.md).
+> On a held-out file written to break it (40 scenarios that each combine several features), version 0.1.0 agreed on 22 scenarios and this version on 31 of a new file, with 99.6% of the single requests answered with the same status. Not simulated: scripts in searches, suggesters, geo, k-NN, stemmers and synonyms, cluster administration; scores of n-gram fields and of prefix, fuzzy and query-string queries are approximate. See [limits](docs/limits.md).
 
 ## Documentation
 
@@ -133,6 +135,7 @@ Held-out scenarios (40 scenarios, 261 requests; the engine was frozen before the
 | [Comparison](docs/comparison.md) | Agreement with real OpenSearch, per scenario file, first run and now |
 | [Real findings](docs/real-findings.md) | Behaviours of real OpenSearch the recordings showed |
 | [Limits](docs/limits.md) | What is not simulated or only approximate |
+| [Related projects](docs/related.md) | elasticmock, openmock and real nodes in containers, and what was learned from them |
 
 ## Contributing
 

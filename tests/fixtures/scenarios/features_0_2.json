@@ -1,0 +1,4021 @@
+[
+ {
+  "name": "mapping_parameters",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "secret": {
+        "type": "keyword",
+        "index": false
+       },
+       "nosort": {
+        "type": "keyword",
+        "doc_values": false
+       },
+       "status": {
+        "type": "keyword",
+        "null_value": "NONE"
+       },
+       "first": {
+        "type": "text",
+        "copy_to": "full"
+       },
+       "last": {
+        "type": "text",
+        "copy_to": "full"
+       },
+       "full": {
+        "type": "text"
+       },
+       "blob": {
+        "type": "object",
+        "enabled": false
+       },
+       "strict_n": {
+        "type": "integer",
+        "coerce": false
+       },
+       "n": {
+        "type": "integer"
+       },
+       "short": {
+        "type": "keyword",
+        "ignore_above": 5
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "secret": "s1",
+     "nosort": "x",
+     "status": null,
+     "first": "Ann",
+     "last": "Lee",
+     "blob": {
+      "any": {
+       "thing": [
+        1,
+        "a"
+       ]
+      }
+     },
+     "strict_n": 5,
+     "n": "7",
+     "short": "abcdefgh"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "secret": "s2",
+     "nosort": "y",
+     "status": "ok",
+     "first": "Bob",
+     "last": "Ann",
+     "strict_n": 6,
+     "n": 8.9,
+     "short": "abc"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3?refresh=true",
+    "body": {
+     "strict_n": "5"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3?refresh=true",
+    "body": {
+     "strict_n": 5.5
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "secret": "s1"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "status": "NONE"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "full": "ann"
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "full": "lee"
+      }
+     },
+     "_source": [
+      "first",
+      "full"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "blob.any.thing": "a"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "exists": {
+       "field": "blob"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      {
+       "nosort": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "t": {
+       "terms": {
+        "field": "nosort"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "nosort": "x"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "short": "abcdefgh"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "short": "abc"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "n": 7
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "s": {
+       "sum": {
+        "field": "n"
+       }
+      },
+      "st": {
+       "terms": {
+        "field": "status"
+       }
+      },
+      "sec": {
+       "terms": {
+        "field": "secret"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "body": {
+     "mappings": {
+      "dynamic": "strict",
+      "properties": {
+       "a": {
+        "type": "keyword"
+       },
+       "o": {
+        "type": "object",
+        "dynamic": false,
+        "properties": {
+         "k": {
+          "type": "keyword"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}/_doc/1?refresh=true",
+    "body": {
+     "a": "x",
+     "zzz": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}/_doc/1?refresh=true",
+    "body": {
+     "a": "x",
+     "o": {
+      "k": "v",
+      "unmapped": "u"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i2}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "o.unmapped": "u"
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_doc/1"
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_mapping"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}/_mapping",
+    "body": {
+     "properties": {
+      "b": {
+       "type": "integer"
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}/_doc/2?refresh=true",
+    "body": {
+     "b": 3
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}/_mapping",
+    "body": {
+     "properties": {
+      "a": {
+       "type": "text"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "dotted_and_patterns",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title_en": {
+        "type": "text"
+       },
+       "title_fr": {
+        "type": "text"
+       },
+       "body": {
+        "type": "text"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "title_en": "red fox",
+     "title_fr": "renard roux",
+     "body": "fox story",
+     "meta.author": "ann",
+     "meta.pages": 10,
+     "items": [
+      {
+       "sku": "a",
+       "q": 1,
+       "note": "x"
+      },
+      {
+       "sku": "b",
+       "q": 2
+      }
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "title_en": "blue bird",
+     "title_fr": "oiseau fox",
+     "body": "none",
+     "meta": {
+      "author": "bob",
+      "pages": 20
+     },
+     "items": [
+      {
+       "sku": "c",
+       "q": 5
+      }
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "meta.author.keyword": "ann"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "range": {
+       "meta.pages": {
+        "gte": 15
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "multi_match": {
+       "query": "fox",
+       "fields": [
+        "title_*"
+       ]
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "multi_match": {
+       "query": "fox",
+       "fields": [
+        "title_*^2",
+        "body"
+       ]
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false,
+     "track_scores": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "multi_match": {
+       "query": "fox",
+       "fields": [
+        "nosuch_*"
+       ]
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": [
+      "items.sku",
+      "meta.*"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": {
+      "includes": [
+       "items.*",
+       "title_*"
+      ],
+      "excludes": [
+       "items.note",
+       "title_fr"
+      ]
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1?_source_includes=items.q,title_en"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1?_source_excludes=items,meta*"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_source/1?_source_includes=meta.author"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search?_source_includes=body&_source_excludes=title_en",
+    "body": {
+     "query": {
+      "ids": {
+       "values": [
+        "2"
+       ]
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "items.sku": "a"
+      }
+     },
+     "_source": "items.q"
+    }
+   }
+  ]
+ },
+ {
+  "name": "aliases_and_multi_index",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index",
+   "a1": "alias",
+   "a2": "alias"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "tag": {
+        "type": "keyword"
+       },
+       "n": {
+        "type": "integer"
+       },
+       "d": {
+        "type": "date"
+       },
+       "price": {
+        "type": "float"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "title": "quick brown fox",
+     "tag": "a",
+     "n": 1,
+     "d": "2024-01-01T10:00:00Z",
+     "price": 1.5
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "title": "lazy brown dog",
+     "tag": "b",
+     "n": 2,
+     "d": "2024-01-15T12:30:00Z",
+     "price": 10
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3?refresh=true",
+    "body": {
+     "title": "quick red fox jumps",
+     "tag": "a",
+     "n": 3,
+     "d": "2024-02-01T00:00:00Z",
+     "price": 7.25
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/4?refresh=true",
+    "body": {
+     "title": "the Quick blue hare",
+     "tag": "c",
+     "d": "2024-03-10T08:00:00Z"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "tag": {
+        "type": "keyword"
+       },
+       "n": {
+        "type": "integer"
+       },
+       "d": {
+        "type": "date"
+       },
+       "price": {
+        "type": "float"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}/_doc/9?refresh=true",
+    "body": {
+     "title": "other fox",
+     "tag": "z",
+     "n": 9
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "body": {
+     "actions": [
+      {
+       "add": {
+        "index": "${i1}",
+        "alias": "${a1}"
+       }
+      },
+      {
+       "add": {
+        "index": "${i2}",
+        "alias": "${a1}"
+       }
+      },
+      {
+       "add": {
+        "index": "${i1}",
+        "alias": "${a2}",
+        "filter": {
+         "term": {
+          "tag": "a"
+         }
+        },
+        "is_write_index": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_alias/${a1}"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_alias"
+   },
+   {
+    "method": "POST",
+    "path": "/${a1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "title": "fox"
+      }
+     },
+     "sort": [
+      {
+       "n": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${a2}/_search",
+    "body": {
+     "sort": [
+      {
+       "n": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${a2}/_count"
+   },
+   {
+    "method": "PUT",
+    "path": "/${a2}/_doc/50?refresh=true",
+    "body": {
+     "title": "via alias",
+     "tag": "a",
+     "n": 50
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/50"
+   },
+   {
+    "method": "PUT",
+    "path": "/${a1}/_doc/51",
+    "body": {
+     "title": "no write index"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${a1}/_doc/1"
+   },
+   {
+    "method": "GET",
+    "path": "/${a2}/_doc/2"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1},${i2}/_search",
+    "body": {
+     "sort": [
+      {
+       "n": "asc"
+      }
+     ],
+     "_source": false,
+     "size": 20
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1},nosuch-index-zz/_search",
+    "body": {}
+   },
+   {
+    "method": "POST",
+    "path": "/${i1},nosuch-index-zz/_search?ignore_unavailable=true",
+    "body": {
+     "size": 0
+    }
+   },
+   {
+    "method": "HEAD",
+    "path": "/_alias/${a1}"
+   },
+   {
+    "method": "HEAD",
+    "path": "/${a1}"
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "body": {
+     "actions": [
+      {
+       "remove": {
+        "index": "${i2}",
+        "alias": "${a1}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_alias/${a1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}/_alias/${a2}"
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_alias/${a2}"
+   },
+   {
+    "method": "GET",
+    "path": "/_alias/${a2}"
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "body": {
+     "actions": [
+      {
+       "add": {
+        "index": "nosuch-index-zz",
+        "alias": "${a1}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${a1}",
+    "body": {}
+   },
+   {
+    "method": "DELETE",
+    "path": "/${a1}"
+   },
+   {
+    "method": "POST",
+    "path": "/_aliases",
+    "body": {
+     "actions": [
+      {
+       "remove_index": {
+        "index": "${i2}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}"
+   }
+  ]
+ },
+ {
+  "name": "date_histogram_and_more_aggs",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "tag": {
+        "type": "keyword"
+       },
+       "n": {
+        "type": "integer"
+       },
+       "d": {
+        "type": "date"
+       },
+       "price": {
+        "type": "float"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "title": "quick brown fox",
+     "tag": "a",
+     "n": 1,
+     "d": "2024-01-01T10:00:00Z",
+     "price": 1.5
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "title": "lazy brown dog",
+     "tag": "b",
+     "n": 2,
+     "d": "2024-01-15T12:30:00Z",
+     "price": 10
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3?refresh=true",
+    "body": {
+     "title": "quick red fox jumps",
+     "tag": "a",
+     "n": 3,
+     "d": "2024-02-01T00:00:00Z",
+     "price": 7.25
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/4?refresh=true",
+    "body": {
+     "title": "the Quick blue hare",
+     "tag": "c",
+     "d": "2024-03-10T08:00:00Z"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "date_histogram": {
+        "field": "d",
+        "calendar_interval": "month"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "date_histogram": {
+        "field": "d",
+        "calendar_interval": "1M",
+        "format": "yyyy-MM",
+        "min_doc_count": 1
+       },
+       "aggs": {
+        "s": {
+         "sum": {
+          "field": "n"
+         }
+        },
+        "a": {
+         "avg": {
+          "field": "price"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "date_histogram": {
+        "field": "d",
+        "fixed_interval": "15d"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "date_histogram": {
+        "field": "d",
+        "calendar_interval": "week",
+        "min_doc_count": 1
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "date_histogram": {
+        "field": "d",
+        "calendar_interval": "day",
+        "min_doc_count": 1,
+        "order": {
+         "_key": "desc"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "date_histogram": {
+        "field": "d",
+        "interval": "month"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "date_histogram": {
+        "field": "d",
+        "calendar_interval": "2d"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "date_histogram": {
+        "field": "tag",
+        "calendar_interval": "day"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "query": {
+      "term": {
+       "tag": "zz"
+      }
+     },
+     "aggs": {
+      "h": {
+       "date_histogram": {
+        "field": "d",
+        "calendar_interval": "month"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "p": {
+       "percentiles": {
+        "field": "n"
+       }
+      },
+      "c": {
+       "cardinality": {
+        "field": "tag"
+       }
+      },
+      "vc": {
+       "value_count": {
+        "field": "n"
+       }
+      },
+      "mx": {
+       "max": {
+        "field": "d"
+       }
+      },
+      "es": {
+       "extended_stats": {
+        "field": "n"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "t": {
+       "terms": {
+        "field": "tag",
+        "order": {
+         "a": "desc"
+        }
+       },
+       "aggs": {
+        "a": {
+         "avg": {
+          "field": "n"
+         }
+        },
+        "th": {
+         "top_hits": {
+          "size": 1,
+          "sort": [
+           {
+            "n": "desc"
+           }
+          ],
+          "_source": [
+           "n"
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "t": {
+       "terms": {
+        "field": "tag",
+        "size": 1,
+        "missing": "none"
+       }
+      },
+      "m": {
+       "missing": {
+        "field": "n"
+       }
+      },
+      "g": {
+       "global": {},
+       "aggs": {
+        "c": {
+         "value_count": {
+          "field": "n"
+         }
+        }
+       }
+      },
+      "dr": {
+       "date_range": {
+        "field": "d",
+        "ranges": [
+         {
+          "to": "2024-02-01"
+         },
+         {
+          "from": "2024-02-01"
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "t": {
+       "terms": {
+        "field": "tag"
+       },
+       "aggs": {
+        "s": {
+         "sum": {
+          "field": "n"
+         }
+        },
+        "b": {
+         "bucket_sort": {
+          "sort": [
+           {
+            "s": {
+             "order": "desc"
+            }
+           }
+          ],
+          "size": 2
+         }
+        }
+       }
+      },
+      "total": {
+       "sum_bucket": {
+        "buckets_path": "t>s"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "c": {
+       "composite": {
+        "size": 2,
+        "sources": [
+         {
+          "tag": {
+           "terms": {
+            "field": "tag"
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "nested_objects",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "name": {
+        "type": "keyword"
+       },
+       "items": {
+        "type": "nested",
+        "properties": {
+         "sku": {
+          "type": "keyword"
+         },
+         "q": {
+          "type": "integer"
+         }
+        }
+       },
+       "flat": {
+        "properties": {
+         "sku": {
+          "type": "keyword"
+         },
+         "q": {
+          "type": "integer"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "name": "o1",
+     "items": [
+      {
+       "sku": "a",
+       "q": 1
+      },
+      {
+       "sku": "b",
+       "q": 9
+      }
+     ],
+     "flat": [
+      {
+       "sku": "a",
+       "q": 1
+      },
+      {
+       "sku": "b",
+       "q": 9
+      }
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "name": "o2",
+     "items": [
+      {
+       "sku": "a",
+       "q": 9
+      }
+     ],
+     "flat": [
+      {
+       "sku": "a",
+       "q": 9
+      }
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3?refresh=true",
+    "body": {
+     "name": "o3"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "bool": {
+       "must": [
+        {
+         "term": {
+          "flat.sku": "a"
+         }
+        },
+        {
+         "term": {
+          "flat.q": 9
+         }
+        }
+       ]
+      }
+     },
+     "sort": [
+      {
+       "name": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "nested": {
+       "path": "items",
+       "query": {
+        "bool": {
+         "must": [
+          {
+           "term": {
+            "items.sku": "a"
+           }
+          },
+          {
+           "term": {
+            "items.q": 9
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "sort": [
+      {
+       "name": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "items.sku": "a"
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "nested": {
+       "path": "items",
+       "query": {
+        "range": {
+         "items.q": {
+          "gte": 5
+         }
+        }
+       },
+       "score_mode": "none"
+      }
+     },
+     "sort": [
+      {
+       "name": "asc"
+      }
+     ],
+     "_source": [
+      "name"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "bool": {
+       "must_not": [
+        {
+         "nested": {
+          "path": "items",
+          "query": {
+           "exists": {
+            "field": "items.sku"
+           }
+          }
+         }
+        }
+       ]
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "nested": {
+       "path": "nosuch",
+       "query": {
+        "match_all": {}
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "nested": {
+       "path": "nosuch",
+       "ignore_unmapped": true,
+       "query": {
+        "match_all": {}
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "nested": {
+       "path": "flat",
+       "query": {
+        "match_all": {}
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "n": {
+       "nested": {
+        "path": "items"
+       },
+       "aggs": {
+        "s": {
+         "sum": {
+          "field": "items.q"
+         }
+        },
+        "t": {
+         "terms": {
+          "field": "items.sku"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   }
+  ]
+ },
+ {
+  "name": "highlight_basics",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "tag": {
+        "type": "keyword"
+       },
+       "n": {
+        "type": "integer"
+       },
+       "d": {
+        "type": "date"
+       },
+       "price": {
+        "type": "float"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "title": "quick brown fox",
+     "tag": "a",
+     "n": 1,
+     "d": "2024-01-01T10:00:00Z",
+     "price": 1.5
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "title": "lazy brown dog",
+     "tag": "b",
+     "n": 2,
+     "d": "2024-01-15T12:30:00Z",
+     "price": 10
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3?refresh=true",
+    "body": {
+     "title": "quick red fox jumps",
+     "tag": "a",
+     "n": 3,
+     "d": "2024-02-01T00:00:00Z",
+     "price": 7.25
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/4?refresh=true",
+    "body": {
+     "title": "the Quick blue hare",
+     "tag": "c",
+     "d": "2024-03-10T08:00:00Z"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "title": "quick fox"
+      }
+     },
+     "sort": [
+      {
+       "n": {
+        "order": "asc",
+        "missing": "_last"
+       }
+      }
+     ],
+     "_source": false,
+     "highlight": {
+      "fields": {
+       "title": {}
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "title": "brown"
+      }
+     },
+     "sort": [
+      {
+       "n": "asc"
+      }
+     ],
+     "_source": false,
+     "highlight": {
+      "pre_tags": [
+       "<b>"
+      ],
+      "post_tags": [
+       "</b>"
+      ],
+      "fields": {
+       "title": {},
+       "tag": {}
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "tag": "a"
+      }
+     },
+     "sort": [
+      {
+       "n": "asc"
+      }
+     ],
+     "_source": false,
+     "highlight": {
+      "fields": {
+       "tag": {},
+       "title": {}
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_phrase": {
+       "title": "brown fox"
+      }
+     },
+     "_source": false,
+     "highlight": {
+      "fields": {
+       "*": {}
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "bool": {
+       "must": [
+        {
+         "match": {
+          "title": "quick"
+         }
+        }
+       ],
+       "filter": [
+        {
+         "term": {
+          "tag": "c"
+         }
+        }
+       ]
+      }
+     },
+     "_source": false,
+     "highlight": {
+      "fields": {
+       "title": {
+        "pre_tags": [
+         "["
+        ],
+        "post_tags": [
+         "]"
+        ]
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "query_string_family",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "tag": {
+        "type": "keyword"
+       },
+       "n": {
+        "type": "integer"
+       },
+       "d": {
+        "type": "date"
+       },
+       "price": {
+        "type": "float"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "title": "quick brown fox",
+     "tag": "a",
+     "n": 1,
+     "d": "2024-01-01T10:00:00Z",
+     "price": 1.5
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "title": "lazy brown dog",
+     "tag": "b",
+     "n": 2,
+     "d": "2024-01-15T12:30:00Z",
+     "price": 10
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3?refresh=true",
+    "body": {
+     "title": "quick red fox jumps",
+     "tag": "a",
+     "n": 3,
+     "d": "2024-02-01T00:00:00Z",
+     "price": 7.25
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/4?refresh=true",
+    "body": {
+     "title": "the Quick blue hare",
+     "tag": "c",
+     "d": "2024-03-10T08:00:00Z"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "quick AND fox"
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "quick OR dog",
+       "default_field": "title"
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "tag:a AND title:red"
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "title:(brown OR hare) AND NOT tag:b"
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "\"brown fox\""
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "n:[2 TO 3]"
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "n:>=2 AND tag:a"
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "qui*",
+       "fields": [
+        "title"
+       ]
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "quick fox",
+       "default_operator": "AND"
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "_exists_:n AND NOT tag:a"
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "title:quick AND (tag:c OR n:1)"
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "quick AND"
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "simple_query_string": {
+       "query": "quick +fox",
+       "fields": [
+        "title"
+       ]
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "simple_query_string": {
+       "query": "quick -fox",
+       "fields": [
+        "title"
+       ],
+       "default_operator": "and"
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "simple_query_string": {
+       "query": "\"brown fox\" | hare",
+       "fields": [
+        "title"
+       ]
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "simple_query_string": {
+       "query": "qui*",
+       "fields": [
+        "title"
+       ]
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_phrase_prefix": {
+       "title": "quick br"
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_bool_prefix": {
+       "title": "brown fo"
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "prefix": {
+       "title": "qui"
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "fuzzy": {
+       "title": "quik"
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "fuzzy": {
+       "tag": {
+        "value": "b",
+        "fuzziness": 1
+       }
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "regexp": {
+       "tag": "[ab]"
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "regexp": {
+       "title": "qu.*k"
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "wildcard": {
+       "title": {
+        "value": "Q*K",
+        "case_insensitive": true
+       }
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "dis_max": {
+       "queries": [
+        {
+         "term": {
+          "tag": "a"
+         }
+        },
+        {
+         "match": {
+          "title": "dog"
+         }
+        }
+       ]
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "terms_set": {
+       "tag": {
+        "terms": [
+         "a",
+         "b"
+        ],
+        "minimum_should_match_script": {
+         "source": "1"
+        }
+       }
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "bool": {
+       "should": [],
+       "minimum_should_match": 1
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "bool": {
+       "must": [
+        {
+         "match_all": {}
+        }
+       ],
+       "should": [
+        {
+         "term": {
+          "tag": "a"
+         }
+        }
+       ],
+       "minimum_should_match": 1
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "title": {
+        "query": "quick fox",
+        "operator": "and",
+        "minimum_should_match": 1
+       }
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "title": {
+        "query": "quik",
+        "fuzziness": "AUTO"
+       }
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false
+    }
+   }
+  ]
+ },
+ {
+  "name": "msearch_scroll_count",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "tag": {
+        "type": "keyword"
+       },
+       "n": {
+        "type": "integer"
+       },
+       "d": {
+        "type": "date"
+       },
+       "price": {
+        "type": "float"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "title": "quick brown fox",
+     "tag": "a",
+     "n": 1,
+     "d": "2024-01-01T10:00:00Z",
+     "price": 1.5
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "title": "lazy brown dog",
+     "tag": "b",
+     "n": 2,
+     "d": "2024-01-15T12:30:00Z",
+     "price": 10
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3?refresh=true",
+    "body": {
+     "title": "quick red fox jumps",
+     "tag": "a",
+     "n": 3,
+     "d": "2024-02-01T00:00:00Z",
+     "price": 7.25
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/4?refresh=true",
+    "body": {
+     "title": "the Quick blue hare",
+     "tag": "c",
+     "d": "2024-03-10T08:00:00Z"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}/_doc/1?refresh=true",
+    "body": {
+     "title": "other"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_msearch",
+    "ndjson": [
+     {
+      "index": "${i1}"
+     },
+     {
+      "query": {
+       "term": {
+        "tag": "a"
+       }
+      },
+      "sort": [
+       {
+        "n": "asc"
+       }
+      ],
+      "_source": false
+     },
+     {
+      "index": "${i2}"
+     },
+     {
+      "query": {
+       "match_all": {}
+      },
+      "_source": false
+     },
+     {
+      "index": "nosuch-index-zz"
+     },
+     {
+      "query": {
+       "match_all": {}
+      }
+     },
+     {
+      "index": "${i1}"
+     },
+     {
+      "query": {
+       "nosuch": {}
+      }
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_msearch",
+    "ndjson": [
+     {},
+     {
+      "size": 0
+     },
+     {
+      "index": "${i2}"
+     },
+     {
+      "size": 0
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_count",
+    "body": {
+     "query": {
+      "term": {
+       "tag": "a"
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count?q=tag:b"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_count",
+    "body": {
+     "query": {
+      "term": {
+       "tag": "a"
+      }
+     },
+     "size": 1
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_search?q=title:fox&sort=n:desc&_source=false&size=1"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_search?q=quick&default_operator=AND&df=title&_source=false&sort=n:asc"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "n": {
+        "order": "asc",
+        "missing": "_first"
+       }
+      }
+     ],
+     "size": 2,
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "n": {
+        "order": "asc",
+        "missing": "_first"
+       }
+      }
+     ],
+     "size": 2,
+     "search_after": [
+      1
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      {
+       "tag": "asc"
+      },
+      {
+       "n": "desc"
+      }
+     ],
+     "search_after": [
+      "a",
+      3
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "search_after": [
+      1
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "from": 2,
+     "size": 1,
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false,
+     "track_total_hits": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 1,
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false,
+     "track_total_hits": 2
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "from": 9999,
+     "size": 2
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "from": 10000,
+     "size": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": -1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "terminate_after": 1,
+     "_source": false,
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "collapse": {
+      "field": "tag"
+     },
+     "sort": [
+      {
+       "n": "desc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": false,
+     "docvalue_fields": [
+      "n",
+      "tag"
+     ],
+     "fields": [
+      "tag",
+      "d"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match_all": {}
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "stored_fields": "_none_"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "ids": {
+       "values": [
+        "1"
+       ]
+      }
+     },
+     "version": true,
+     "seq_no_primary_term": true,
+     "explain": false,
+     "_source": false
+    }
+   }
+  ]
+ },
+ {
+  "name": "scripts_and_by_query",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "tag": {
+        "type": "keyword"
+       },
+       "n": {
+        "type": "integer"
+       },
+       "d": {
+        "type": "date"
+       },
+       "price": {
+        "type": "float"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "title": "quick brown fox",
+     "tag": "a",
+     "n": 1,
+     "d": "2024-01-01T10:00:00Z",
+     "price": 1.5
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "title": "lazy brown dog",
+     "tag": "b",
+     "n": 2,
+     "d": "2024-01-15T12:30:00Z",
+     "price": 10
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3?refresh=true",
+    "body": {
+     "title": "quick red fox jumps",
+     "tag": "a",
+     "n": 3,
+     "d": "2024-02-01T00:00:00Z",
+     "price": 7.25
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/4?refresh=true",
+    "body": {
+     "title": "the Quick blue hare",
+     "tag": "c",
+     "d": "2024-03-10T08:00:00Z"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?refresh=true",
+    "body": {
+     "script": {
+      "source": "ctx._source.n += params.k",
+      "params": {
+       "k": 10
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_source/1"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?refresh=true",
+    "body": {
+     "script": {
+      "source": "ctx._source.tag = params.t; ctx._source.extra = 'x'",
+      "lang": "painless",
+      "params": {
+       "t": "zz"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?refresh=true",
+    "body": {
+     "script": "ctx._source.remove('extra')"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_source/1"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/2?refresh=true",
+    "body": {
+     "script": {
+      "source": "if (ctx._source.n > 1) { ctx.op = 'delete' } else { ctx.op = 'none' }"
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/2"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/3?refresh=true",
+    "body": {
+     "script": {
+      "source": "ctx.op = 'none'"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/77?refresh=true",
+    "body": {
+     "script": {
+      "source": "ctx._source.n += 1"
+     },
+     "upsert": {
+      "n": 100
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/77?refresh=true",
+    "body": {
+     "script": {
+      "source": "ctx._source.n += 1"
+     },
+     "upsert": {
+      "n": 100
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_source/77"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/78?refresh=true",
+    "body": {
+     "scripted_upsert": true,
+     "script": {
+      "source": "ctx._source.n = 5"
+     },
+     "upsert": {}
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1",
+    "body": {
+     "script": {
+      "source": "ctx._source.n +="
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1",
+    "body": {
+     "script": {
+      "source": "ctx._source.nosuch.field = 1"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update_by_query?refresh=true",
+    "body": {
+     "script": {
+      "source": "ctx._source.n = ctx._source.n * 2"
+     },
+     "query": {
+      "term": {
+       "tag": "a"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update_by_query?refresh=true",
+    "body": {
+     "query": {
+      "term": {
+       "tag": "c"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ],
+     "_source": [
+      "n",
+      "tag"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_delete_by_query?refresh=true",
+    "body": {
+     "query": {
+      "range": {
+       "n": {
+        "gte": 100
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update_by_query",
+    "body": {
+     "script": {
+      "source": "ctx._source.n = 1",
+      "lang": "mustache"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "script": {
+       "script": "doc['n'].value > 2"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "script_fields": {
+      "x": {
+       "script": {
+        "source": "doc['n'].value * 2"
+       }
+      }
+     },
+     "sort": [
+      {
+       "_id": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      {
+       "_script": {
+        "type": "number",
+        "script": "doc['n'].value",
+        "order": "desc"
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "templates_reindex_admin",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index",
+   "t1": "template"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t1}",
+    "body": {
+     "index_patterns": [
+      "${i1}-log-*"
+     ],
+     "priority": 5,
+     "template": {
+      "settings": {
+       "number_of_shards": 1
+      },
+      "mappings": {
+       "properties": {
+        "level": {
+         "type": "keyword"
+        },
+        "msg": {
+         "type": "text"
+        }
+       }
+      },
+      "aliases": {}
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_index_template/${t1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}-log-1/_doc/1?refresh=true",
+    "body": {
+     "level": "WARN",
+     "msg": "disk full",
+     "n": 1
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}-log-1/_mapping"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}-log-1/_search",
+    "body": {
+     "query": {
+      "term": {
+       "level": "WARN"
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}-log-*/_search",
+    "body": {
+     "_source": false
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "tag": {
+        "type": "keyword"
+       },
+       "n": {
+        "type": "integer"
+       },
+       "d": {
+        "type": "date"
+       },
+       "price": {
+        "type": "float"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "title": "a b",
+     "tag": "x",
+     "n": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "title": "c d",
+     "tag": "y",
+     "n": 2
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_reindex?refresh=true",
+    "body": {
+     "source": {
+      "index": "${i1}"
+     },
+     "dest": {
+      "index": "${i2}"
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_count"
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_mapping"
+   },
+   {
+    "method": "POST",
+    "path": "/_reindex?refresh=true",
+    "body": {
+     "source": {
+      "index": "${i1}",
+      "query": {
+       "term": {
+        "tag": "x"
+       }
+      }
+     },
+     "dest": {
+      "index": "${i2}",
+      "op_type": "create"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_reindex?refresh=true",
+    "body": {
+     "conflicts": "proceed",
+     "source": {
+      "index": "${i1}"
+     },
+     "dest": {
+      "index": "${i2}",
+      "op_type": "create"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_reindex",
+    "body": {
+     "source": {
+      "index": "nosuch-index-zz"
+     },
+     "dest": {
+      "index": "${i2}"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_analyze",
+    "body": {
+     "text": "The Quick-Brown fox's 2 caf\u00e9s",
+     "analyzer": "standard"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_analyze",
+    "body": {
+     "text": "Hello World",
+     "analyzer": "keyword"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_analyze",
+    "body": {
+     "text": "Hello, World 42",
+     "analyzer": "simple"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_analyze",
+    "body": {
+     "text": "Hello the World",
+     "analyzer": "whitespace"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_analyze",
+    "body": {
+     "field": "tag",
+     "text": "Keep This"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_analyze",
+    "body": {
+     "field": "title",
+     "text": "Split This"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings",
+    "body": {
+     "index": {
+      "number_of_replicas": 0,
+      "refresh_interval": "5s"
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings/index.refresh_interval"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings",
+    "body": {
+     "index": {
+      "number_of_shards": 3
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_cat/indices/${i1}?format=json&h=index,docs.count,status"
+   },
+   {
+    "method": "GET",
+    "path": "/_cat/indices/${i1}*?format=json&h=index,docs.count&s=index"
+   },
+   {
+    "method": "GET",
+    "path": "/_cat/count/${i1}?format=json&h=count"
+   },
+   {
+    "method": "GET",
+    "path": "/_cluster/health?filter_path=status,number_of_nodes,timed_out"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_stats/docs?filter_path=_all.primaries.docs.count"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_close"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {}
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_open"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/_index_template/${t1}"
+   },
+   {
+    "method": "GET",
+    "path": "/_index_template/${t1}"
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}-log-1"
+   },
+   {
+    "method": "HEAD",
+    "path": "/${i1}-log-1"
+   }
+  ]
+ },
+ {
+  "name": "check_order_and_errors",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "tag": {
+        "type": "keyword"
+       },
+       "n": {
+        "type": "integer"
+       },
+       "d": {
+        "type": "date"
+       },
+       "price": {
+        "type": "float"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "title": "quick brown fox",
+     "tag": "a",
+     "n": 1,
+     "d": "2024-01-01T10:00:00Z",
+     "price": 1.5
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "title": "lazy brown dog",
+     "tag": "b",
+     "n": 2,
+     "d": "2024-01-15T12:30:00Z",
+     "price": 10
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3?refresh=true",
+    "body": {
+     "title": "quick red fox jumps",
+     "tag": "a",
+     "n": 3,
+     "d": "2024-02-01T00:00:00Z",
+     "price": 7.25
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/4?refresh=true",
+    "body": {
+     "title": "the Quick blue hare",
+     "tag": "c",
+     "d": "2024-03-10T08:00:00Z"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/nosuch-index-zz/_search",
+    "body": {
+     "query": {
+      "nosuch_query": {}
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/nosuch-index-zz/_search",
+    "body": {
+     "query": {
+      "term": {
+       "a": "b"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "a": "b"
+      }
+     },
+     "unknown_key": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {}
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "tag": {
+        "value": "a",
+        "nosuch": 1
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "title": "x",
+       "tag": "y"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "range": {
+       "n": {
+        "gte": "abc"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "range": {
+       "d": {
+        "gte": "not-a-date"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "n": "abc"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "d": "2024-01-01T10:00:00Z"
+      }
+     },
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "range": {
+       "d": {
+        "gte": "2024-01-15",
+        "lt": "2024-02-01||+1d",
+        "format": "yyyy-MM-dd"
+       }
+      }
+     },
+     "sort": [
+      {
+       "d": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "range": {
+       "d": {
+        "gte": "2024-01-15||/M",
+        "lte": "2024-01-15||/M"
+       }
+      }
+     },
+     "sort": [
+      {
+       "d": "asc"
+      }
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      {
+       "title": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      {
+       "nosuch": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      {
+       "nosuch": {
+        "order": "asc",
+        "unmapped_type": "long"
+       }
+      }
+     ],
+     "_source": false,
+     "size": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "t": {
+       "terms": {
+        "field": "title"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "t": {
+       "terms": {
+        "field": "nosuch"
+       }
+      },
+      "s": {
+       "sum": {
+        "field": "nosuch"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "s": {
+       "sum": {
+        "field": "tag"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?op_type=create",
+    "body": {
+     "n": "bad"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_create/1",
+    "body": {
+     "n": "bad"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/20",
+    "body": {
+     "n": "bad"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/20",
+    "body": {
+     "d": "bad date"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/20",
+    "body": {
+     "n": 2147483648
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/20",
+    "body": {
+     "tag": {
+      "obj": 1
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/20",
+    "body": {
+     "title": [
+      "a",
+      "b"
+     ],
+     "n": [
+      1,
+      2
+     ],
+     "tag": []
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/20"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?if_seq_no=0&if_primary_term=1&refresh=true",
+    "body": {
+     "title": "cas ok"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?if_seq_no=0&if_primary_term=1",
+    "body": {
+     "title": "cas stale"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?version=5&version_type=external&refresh=true",
+    "body": {
+     "title": "ext"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?version=4&version_type=external",
+    "body": {
+     "title": "older"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1?_source=false"
+   },
+   {
+    "method": "DELETE",
+    "path": "/${i1}/_doc/nosuch"
+   },
+   {
+    "method": "DELETE",
+    "path": "/nosuch-index-zz"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/Bad_Name"
+   },
+   {
+    "method": "PUT",
+    "path": "/_bad"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_id": "b1"
+      }
+     },
+     {
+      "n": 1
+     },
+     {
+      "create": {
+       "_id": "1"
+      }
+     },
+     {
+      "n": 1
+     },
+     {
+      "update": {
+       "_id": "nosuch"
+      }
+     },
+     {
+      "doc": {
+       "n": 1
+      }
+     },
+     {
+      "delete": {
+       "_id": "nosuch"
+      }
+     },
+     {
+      "index": {
+       "_id": "b2"
+      }
+     },
+     {
+      "n": "bad"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "b3"
+      }
+     },
+     {
+      "n": 3
+     },
+     {
+      "nosuch_action": {}
+     },
+     {}
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_mget",
+    "body": {
+     "ids": [
+      "1",
+      "nosuch",
+      "b1"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_mget",
+    "body": {
+     "docs": [
+      {
+       "_index": "${i1}",
+       "_id": "b1",
+       "_source": false
+      },
+      {
+       "_index": "nosuch-index-zz",
+       "_id": "1"
+      }
+     ]
+    }
+   }
+  ]
+ }
+]

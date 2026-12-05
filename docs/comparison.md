@@ -12,8 +12,13 @@ The engine was corrected on each file after its first run on it, except the held
 | File | Scenarios | Requests | First run: scenarios | First run: outcome | First run: result | Now: scenarios | Now: outcome | Now: result |
 |---|---|---|---|---|---|---|---|---|
 | Base set (hand-written; the engine was built on it) | 11 | 108 | - | - | - | 11 of 11 | 100.0% | 100.0% |
+| 0.2.0 features (hand-written; first run = before the features existed) | 11 | 296 | 0 of 11 | 51.0% | 34.8% | 8 of 11 | 99.3% | 98.6% |
 | Round 1a (written by Gemini) | 40 | 255 | 21 of 40 | 98.0% | 85.9% | 39 of 40 | 100.0% | 99.6% |
 | Round 1b (written by Gemini) | 39 | 230 | 27 of 39 | 90.9% | 87.0% | 36 of 39 | 100.0% | 98.7% |
-| Held-out (written by Gemini, scored once) | 40 | 261 | 22 of 40 | 96.2% | 86.6% | 22 of 40 | 96.2% | 86.6% |
+| 0.2.0 round a (written by Gemini) | 39 | 346 | 11 of 39 | 87.6% | 76.3% | 32 of 39 | 100.0% | 97.7% |
+| 0.2.0 round b (written by Gemini) | 40 | 205 | 17 of 40 | 95.6% | 82.0% | 33 of 40 | 100.0% | 96.6% |
+| Held-out of 0.1.0 (first run = its one held-out score; corrected for 0.2.0) | 40 | 261 | 22 of 40 | 96.2% | 86.6% | 37 of 40 | 99.6% | 97.7% |
+| Held-out for 0.2.0 (written by Gemini, scored once) | 40 | 283 | 31 of 40 | 99.6% | 95.4% | 31 of 40 | 99.6% | 95.4% |
+| 0.2.0 more features (hand-written; first run = before they existed) | 4 | 134 | 0 of 4 | 55.6% | 27.4% | 4 of 4 | 100.0% | 100.0% |
 
 No other emulator is compared here: the usual alternative is a real OpenSearch container.

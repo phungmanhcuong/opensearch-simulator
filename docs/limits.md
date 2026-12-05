@@ -2,10 +2,13 @@
 
 ## Not simulated
 
-Raises `NotSimulated` (HTTP 501): cluster, node, alias, template, snapshot and index-settings APIs; scroll and point
-in time; scripts; highlighting, suggesters, `collapse`, `rescore`, k-NN; field types `nested`, `ip`, `geo_*`,
-`binary`, `join`, ranges; aggregations other than those in the [reference](reference.md) (for example
-`date_histogram`, `percentiles`, `top_hits`, pipeline aggregations); analyzers other than `standard`, normalizers.
+Raises `NotSimulated` (HTTP 501): cluster and node APIs other than `_cluster/health`, snapshots, security, ingest
+pipelines, data streams, component templates; scripts in searches (`script` query, `script_fields`, `script_score`,
+script sorts) and Painless beyond the subset in the [reference](reference.md#scripts); suggesters, `rescore`, k-NN,
+`more_like_this`, geo queries, parent / child; decay, random and script functions of `function_score`; field types
+`ip`, `geo_*`, `binary`, `join`, `completion`, `search_as_you_type`, the range types; stemmers, synonyms, language
+analyzers, character filters and tokenizers other than those in the reference; aggregations other than those in the
+reference (for example `significant_terms`, `geo_distance`, `scripted_metric`, `cumulative_sum`).
 
 ## Simulated with a difference
 
@@ -13,31 +16,43 @@ in time; scripts; highlighting, suggesters, `collapse`, `rescore`, k-NN; field t
 |---|---|
 | Refresh | A written document is searchable at once. A real node needs a refresh (`?refresh=true`, or about a second) |
 | Deleted documents | Scores use the live documents only. A real node counts deleted documents in term statistics until segments merge, so scores after deletes or updates can differ |
-| Shards | One shard per index: scores are those of a single-shard index, the default of OpenSearch 2.x |
-| Generated ids | Other characters than a real node's |
-| Error bodies | `type` and status follow the recordings; `reason` is exact for the recorded cases; line and column numbers are not real |
+| Shards | One shard per index: scores are those of a single-shard index, the default of OpenSearch 2.x. `_shards.total` of a write is always 2 (one replica), also when the index was created with `number_of_replicas: 0` |
+| Scroll and point in time | The result is fixed when the scroll starts or the point in time opens, as on a node. `keep_alive` is checked and then ignored: nothing expires |
+| Scores of analyzed text | Exact for the built-in analyzers. With `edge_ngram`, `ngram` or `stop` filters the hits agree with the recordings; field lengths, and so scores, are approximate |
+| Scores of `match_phrase_prefix`, `match_bool_prefix`, `fuzzy`, `regexp`, `query_string` | The hits agree with the recordings; give a `sort` when the order matters |
+| `percentiles` | Interpolated between the values; a node's t-digest gives the same for small sets and can differ in the last digits |
+| `terminate_after` | Stops after that many matching documents in id order; a node stops per segment, so which documents are counted can differ |
+| Generated ids, scroll ids, point-in-time ids | Other characters than a real node's |
+| Error bodies | `type` and status follow the recordings; `reason` is exact for the recorded cases; line and column numbers and some `caused_by` texts are not real |
 | Dynamic date detection | A string such as `2024/05/15` is mapped with the format a real node chooses, without its `print_format` entry |
-| `took`, `_shards` | Fixed values |
+| Settings | `max_result_window`, `mapping.total_fields.limit`, `mapping.coerce`, the `blocks.*` settings and `analysis` have an effect; the others are stored and shown |
+| `took` | A fixed value |
 | Security, TLS | none: the server listens on 127.0.0.1 without authentication |
 
 ## Differences the held-out scenarios found
 
-The held-out file was scored once and the engine was not changed afterwards, so these remain (18 of 40 scenarios).
-The first group is a defect of this version, not a design choice: these inputs are accepted and ignored where a
-`NotSimulated` error would have been right.
+The held-out file for 0.2.0 (40 scenarios, 283 requests, written by Gemini after the engine was frozen; each scenario
+combines several features) was scored once and the engine was not changed afterwards: 31 of 40 scenarios agree, 99.6%
+of the requests have the same outcome and 95.4% the same answer. What it found:
 
-| Topic | Real OpenSearch | The simulator |
+| What the scenario used | Real OpenSearch 2.19 | Here |
 |---|---|---|
-| Mapping parameters `index: false`, `doc_values: false`, `null_value`, `copy_to`, `enabled: false`, `coerce: false`, `dynamic: strict` | each changes indexing, searching, sorting or what is accepted | **ignored without an error** |
-| Field names with dots (`"a.b": 1`) | expanded into an object `a` with a field `b` | kept as one field named `a.b` |
-| `ignore_above` | counts characters as the node does | counts Python characters; values over the limit can differ for text outside the Basic Multilingual Plane |
-| Sub-fields added to an existing field with `PUT _mapping` | searchable for documents indexed afterwards | not picked up |
-| `multi_match` with a field pattern (`title_*^2`) | expands the pattern | no field matches |
-| `bool` with an empty `should` list and `minimum_should_match` | matches everything | matches nothing |
-| `match` with `operator: and` together with `minimum_should_match` | no hits in the recorded cases | returns the documents that hold all terms |
-| Sorting on a multi-valued field with `missing: _first` | its own order of documents | another order |
-| `_source` filtering inside arrays of objects, `_source_includes` in the URL | applied to each element | not applied |
-| Order of checks | a request with an unknown query is refused (400) even when the index does not exist; `_count` refuses `size`; a `_create` of an existing id reports the mapping error of the body first | the missing index or the existing id is reported first; `size` is ignored |
+| A `nested` query inside a `nested` query (two levels) | matches | no hits |
+| Sorting a multi-valued field with `mode` (`avg`, `median`, `sum`) | sorts by that value | `mode` is ignored: the smallest or largest value is used |
+| `docvalue_fields` and `fields` naming the same date field with different formats | each list formats its own | one format for both |
+| `min_score` together with aggregations | the aggregations see only the documents above the score | they see all matching documents |
+| A search over two indexes where one has no mapping for the sort field | the shards of that index fail; hits of the other are returned | all documents are returned |
+| `simple_query_string` with an unclosed quote, and `-word | "phrase"` under the default operator | lenient in its own way | other hits |
+| `query_string` with a mixed range `[10 TO 20}` | supported | 400 |
+| `composite` with a `bucket_sort` sub-aggregation | pages in its own order | another page |
+| A `byte` value out of range | `caused_by`: "Value [200] is out of range for a byte" | another `caused_by` text |
+| `_bulk` into an index created by a template with `number_of_replicas: 0` | `_shards.total` is 1 | 2 |
+
+The held-out file of 0.1.0 found 18 scenarios that differed. It was used to correct the engine for 0.2.0 (37 of its
+40 scenarios agree now; that is no longer a held-out number). The two hostile files written for 0.2.0 (79 scenarios)
+agreed on 28 scenarios when first scored and on 65 after the corrections; what stayed open from them: scripts in
+searches, the exact `caused_by` of some errors, highlighting of phrase queries (every query term is marked, a node
+marks the phrase), `terminate_after` totals with `size: 0`, and the last digits of `percentiles`.
 
 ## What "checked against real OpenSearch" covers
 
