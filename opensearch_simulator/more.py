@@ -595,6 +595,19 @@ class More:
                         if ok and moved <= slop:
                             out[i] = 1.0
                             break
+            if name == "match_bool_prefix" and out:     # a bool of the whole words (BM25) and the prefix (constant)
+                boost = float(options.get("boost", 1.0))
+                per = [self._term_score(ix, field, w, True, boost) for w in head]
+                scored = {}
+                for i in out:
+                    total = sum(p_[i] for p_ in per if i in p_)
+                    if any(tok.startswith(last) for v in ix.docs[i]["fields"].get(field) or [] for tok in v
+                           if isinstance(tok, str)):
+                        total += boost
+                    scored[i] = float32(total)
+                return scored
+            if name == "match_phrase_prefix" and out and not slop:
+                return self._phrase_prefix_scores(ix, field, head, last, list(out), float(options.get("boost", 1.0)))
             return out
         if name == "fuzzy":
             field, value = self._one_field(name, spec)
@@ -717,6 +730,32 @@ class More:
             store.setdefault(parent, {})[opt.get("name", path)] = {"hits": {
                 "total": {"value": len(keys), "relation": "eq"},
                 "max_score": max(scores[k] for k in keys) if opt.get("sort") is None else None, "hits": hits}}
+
+    def _phrase_prefix_scores(self, ix, field: str, head: list, last: str, ids: list, boost: float) -> dict:
+        """BM25 of a phrase whose last word stands for every indexed term it begins (Lucene's MultiPhraseQuery: the
+        document frequencies of those terms add up for that position)."""
+        import math as _math
+        from .engine import GAP, K1, B, float32, norm_length
+        expansions = sorted({tok for d in ix.docs.values() for v in d["fields"].get(field) or [] for tok in v
+                             if isinstance(tok, str) and tok != GAP and tok.startswith(last)})[:50]
+        count, avg = self._stats(ix, field)
+
+        def df(words):
+            return sum(1 for d in ix.docs.values() if any(w in v for v in d["fields"].get(field) or [] for w in words))
+        idf = sum(_math.log(1 + (count - df([w]) + 0.5) / (df([w]) + 0.5)) for w in head)
+        many = min(sum(df([w]) for w in expansions), count)
+        idf += _math.log(1 + (count - many + 0.5) / (many + 0.5))
+        out = {}
+        for i in ids:
+            freq, length = 0, 0
+            for v in ix.docs[i]["fields"].get(field) or []:
+                length += len(v) - v.count(GAP)
+                for p in range(len(v) - len(head)):
+                    if all(v[p + n] == w for n, w in enumerate(head)) and v[p + len(head)] in expansions:
+                        freq += 1
+            if freq:
+                out[i] = float32(boost * idf * self._kp * freq / (freq + K1 * (1 - B + B * norm_length(length) / avg)))
+        return out
 
     def _nested_view(self, ix, path: str, ids: list) -> tuple:
         """The objects of a nested field as documents of their own: (index of them, {their key: parent id})."""

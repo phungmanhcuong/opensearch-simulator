@@ -2832,16 +2832,19 @@ class Engine(More):
                     rows.append(bucket(inside, **head))
                 out[name] = {"buckets": rows}
             elif kind == "histogram":
-                step = float(opt["interval"])
+                step, shift = float(opt["interval"]), float(opt.get("offset") or 0)
+                place = lambda v: round(math.floor((float(v) - shift) / step) * step + shift, 10)   # noqa: E731
                 groups = {}
                 for i, v in pairs:
-                    key = math.floor(float(v) / step) * step
+                    key = place(v)
                     groups.setdefault(key, [])
                     if i not in groups[key]:
                         groups[key].append(i)
                 rows = []
-                if groups:
-                    key, top = min(groups), max(groups)
+                bounds = opt.get("extended_bounds") or {}
+                ends = [place(bounds[k]) for k in ("min", "max") if bounds.get(k) is not None]
+                if groups or ends:
+                    key, top = min(list(groups) + ends), max(list(groups) + ends)
                     while key <= top + 1e-9:
                         if groups.get(key) or opt.get("min_doc_count", 0) == 0:
                             rows.append(bucket(groups.get(key, []), key=key))
