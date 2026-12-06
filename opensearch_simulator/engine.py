@@ -2776,6 +2776,8 @@ class Engine(More):
                 out[name] = {"count": len(numbers), "min": min(numbers) if numbers else None,
                              "max": max(numbers) if numbers else None,
                              "avg": sum(numbers) / len(numbers) if numbers else None, "sum": float(sum(numbers))}
+                if field_spec.get("_as") == "unsigned_long" and numbers:   # its values are also given "as string"
+                    out[name].update({f"{k}_as_string": out[name][k] for k in ("min", "max", "avg", "sum")})
             elif kind == "terms":
                 groups: dict = {}
                 for i, v in pairs:
