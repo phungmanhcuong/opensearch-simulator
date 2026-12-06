@@ -45,7 +45,7 @@ METHODS = {"_search": "GET, POST", "_count": "GET, POST", "_update": "POST", "_d
            "_update_by_query": "POST", "_mapping": "GET, POST, PUT", "_mget": "GET, POST", "_bulk": "POST, PUT",
            "_refresh": "GET, POST", "_doc": "GET, HEAD, POST, DELETE, PUT", "_create": "POST, PUT",
            "_source": "GET, HEAD"}
-ALIKE = {"wildcard": "keyword", "match_only_text": "text", "unsigned_long": "long"}
+ALIKE = {"wildcard": "keyword", "match_only_text": "text", "unsigned_long": "long", "flat_object": "keyword"}
 TYPES = {"text", "keyword", "long", "integer", "short", "byte", "float", "double", "half_float", "scaled_float", "boolean",
          "date", "object", "nested"}
 
@@ -228,6 +228,8 @@ class Index:
             spec = (props or {}).get(part)
             if spec is None:
                 return None
+            if spec.get("_as") == "flat_object" and i < len(parts) - 1:
+                return {"type": "keyword"}                    # a path inside a flat_object field: a keyword
             if "properties" in spec:
                 props = spec["properties"]
             elif i < len(parts) - 1:
@@ -424,6 +426,21 @@ class Index:
                                       f"of [{key}] within [{prefix.rstrip('.') or '_doc'}] is not allowed")
                     if spec is None and str(dynamic).lower() == "false":
                         break
+                    if spec is not None and spec.get("_as") == "flat_object":
+                        def leaves(o, at):                    # every leaf value: under the field and its own path
+                            if isinstance(o, dict):
+                                for k2, x in o.items():
+                                    yield from leaves(x, f"{at}.{k2}")
+                            elif isinstance(o, list):
+                                for x in o:
+                                    yield from leaves(x, at)
+                            elif o is not None:
+                                yield at, o
+                        for at, leaf in leaves(v, path):
+                            put(path, {"type": "keyword"}, leaf)
+                            if at != path:
+                                put(at, {"type": "keyword"}, leaf)
+                        continue
                     if isinstance(v, dict) and spec is not None and spec.get("type") == "nested":
                         outer, sink["f"] = sink["f"], {}        # each object of a nested field is indexed on its own
                         walk(v, spec.setdefault("properties", {}), path + ".", spec.get("dynamic", dynamic))

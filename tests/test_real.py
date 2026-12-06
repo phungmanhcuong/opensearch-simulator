@@ -20,7 +20,7 @@ FLOORS = {
     ('2.18', 'holdout_a.json'): 0.92,
     ('2.18', 'holdout_b.json'): 0.9,
     ('2.18', 'more_0_2.json'): 1.0,
-    ('2.18', 'p4_os_h1.json'): 0.78,
+    ('2.18', 'p4_os_h1.json'): 0.94,
     ('2.18', 'p4_os_r1a.json'): 0.94,
     ('2.18', 'p4_os_r1b.json'): 1.0,
     ('2.18', 'p4_os_r2a.json'): 0.89,
@@ -33,7 +33,7 @@ FLOORS = {
     ('2.19', 'holdout_a.json'): 0.92,
     ('2.19', 'holdout_b.json'): 0.9,
     ('2.19', 'more_0_2.json'): 1.0,
-    ('2.19', 'p4_os_h1.json'): 0.81,
+    ('2.19', 'p4_os_h1.json'): 0.97,
     ('2.19', 'p4_os_r1a.json'): 0.97,
     ('2.19', 'p4_os_r1b.json'): 1.0,
     ('2.19', 'p4_os_r2a.json'): 0.89,
@@ -46,10 +46,10 @@ FLOORS = {
     ('3.10', 'holdout_a.json'): 0.92,
     ('3.10', 'holdout_b.json'): 0.9,
     ('3.10', 'more_0_2.json'): 1.0,
-    ('3.10', 'p4_os_h1.json'): 0.75,
+    ('3.10', 'p4_os_h1.json'): 0.91,
     ('3.10', 'p4_os_r1a.json'): 0.94,
     ('3.10', 'p4_os_r1b.json'): 1.0,
-    ('3.10', 'p4_os_r2a.json'): 0.89,
+    ('3.10', 'p4_os_r2a.json'): 0.92,
 }
 
 
