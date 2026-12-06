@@ -1299,8 +1299,9 @@ class Engine(More):
                          "replication.", "requests.", "gc_deletes", "shard.", "write.", "similarity.", "verified_before_close")
                 unknown = [k for k in given if not k.startswith(known)]
                 if unknown:
-                    raise bad(f"unknown setting [index.{unknown[0]}] please check that any required plugins are installed, "
-                              "or check the breaking changes documentation for removed settings")
+                    raise Failure(400, "settings_exception" if self.major >= (3, 0) else "illegal_argument_exception",
+                                  f"unknown setting [index.{unknown[0]}] please check that any required plugins are "
+                                  "installed, or check the breaking changes documentation for removed settings")
                 private = [k for k in given if k in ("version.created", "uuid", "creation_date", "provided_name")]
                 if private:
                     raise Failure(400, "settings_exception" if self.major >= (3, 0) else "illegal_argument_exception",
@@ -1309,6 +1310,9 @@ class Engine(More):
                     hint = "did you mean [index.remote_store.enabled]?" if self.major < (2, 19) else \
                         "did you mean any of [index.knn.derived_source.enabled, index.remote_store.enabled]?"
                     raise bad(f"unknown setting [index.derived_source.enabled] {hint}")
+                if given.get("max_result_window") is not None and int(given["max_result_window"]) < 1:
+                    raise bad(f"Failed to parse value [{given['max_result_window']}] for setting "
+                              "[index.max_result_window] must be >= 1")
                 if given.get("query.max_nested_depth") is not None and int(given["query.max_nested_depth"]) < 1:
                     raise bad(f"Failed to parse value [{given['query.max_nested_depth']}] for setting "
                               "[index.query.max_nested_depth] must be >= 1")
@@ -2403,7 +2407,7 @@ class Engine(More):
             matched = [(i, s) for i, s in matched if s >= body["min_score"]]
         sort = body.get("sort")
         sort = [sort] if isinstance(sort, (str, dict)) else sort
-        specs, unmapped, as_float, unmapped_kind = [], set(), set(), {}
+        specs, unmapped, as_float, unmapped_kind, nested_sort = [], set(), set(), {}, {}
         for s in sort or []:
             if isinstance(s, str):
                 specs.append((s, "desc" if s == "_score" else "asc", None, None))
@@ -2412,6 +2416,8 @@ class Engine(More):
                 opt = {"order": opt} if isinstance(opt, str) else opt
                 specs.append((field, opt.get("order", "desc" if field == "_score" else "asc"), opt.get("missing"),
                               opt.get("mode")))
+                if isinstance(opt.get("nested"), dict) and opt["nested"].get("path"):
+                    nested_sort[field] = opt["nested"]          # only the nested objects the filter keeps count
                 if opt.get("unmapped_type") in FLOATS:
                     as_float.add(field)          # unmapped_type double: the field sorts as a double in every index
                 if opt.get("unmapped_type") and ix.field(field) is None:
@@ -2434,7 +2440,14 @@ class Engine(More):
                 elif field in unmapped:
                     values.append(2 ** 63 - 1 if order == "asc" else -2 ** 63)
                 else:
-                    value = self._sort_value(ix, doc, field, order, missing, mode)
+                    seen = doc
+                    if field in nested_sort:
+                        view, _ = self._nested_view(ix, nested_sort[field]["path"], [i])
+                        keep = self._query(view, nested_sort[field]["filter"]) if nested_sort[field].get("filter") \
+                            else view.docs
+                        seen = {**doc, "fields": {field: [v for k, d in view.docs.items() if k in keep
+                                                          for v in d["fields"].get(field) or []]}}
+                    value = self._sort_value(ix, seen, field, order, missing, mode)
                     if field in as_float and isinstance(value, int) and abs(value) >= 2 ** 31 - 1:
                         value = "Infinity" if value > 0 else "-Infinity"
                     values.append(value)
