@@ -22,6 +22,39 @@ DATE = re.compile(r"\d{4}-\d{2}-\d{2}(?:T\d{2}(?::\d{2}(?::\d{2}(?:\.\d+)?)?)?(?
 INTS = {"long": 63, "integer": 31, "short": 15, "byte": 7}
 FLOATS = ("float", "double", "half_float", "scaled_float")
 SHARDS = {"total": 1, "successful": 1, "skipped": 0, "failed": 0}
+
+
+def flatten_settings(source) -> dict:
+    """Index settings in any of their forms (top-level keys, an "index" object, nested objects) as dotted keys without
+    the "index." prefix."""
+    out = {}
+
+    def walk(value, prefix):
+        for k, v in value.items():
+            key = f"{prefix}{k}"
+            if isinstance(v, dict) and key != "analysis":
+                walk(v, key + ".")
+            else:
+                out[key[6:] if key.startswith("index.") else key] = v
+    if isinstance(source, dict):
+        walk(source, "")
+    return out
+
+
+def check_index_settings(flat: dict):
+    """The checks of number_of_shards, number_of_replicas and max_result_window, with the server's messages
+    (recorded on 2.18, 2.19 and 3.10)."""
+    rules = {"number_of_shards": (1, 1024), "number_of_replicas": (0, None), "max_result_window": (1, 2 ** 31 - 1)}
+    for name, (low, high) in rules.items():
+        if flat.get(name) is None:
+            continue
+        value = str(flat[name]).strip()
+        if not value.lstrip("-").isdigit() or (name == "max_result_window" and int(value) > high):
+            raise bad(f"Failed to parse value [{flat[name]}] for setting [index.{name}]")
+        if int(value) < low:
+            raise bad(f"Failed to parse value [{flat[name]}] for setting [index.{name}] must be >= {low}")
+        if high is not None and name != "max_result_window" and int(value) > high:
+            raise bad(f"Failed to parse value [{flat[name]}] for setting [index.{name}] must be <= {high}")
 WRITE_SHARDS = {"total": 2, "successful": 1, "failed": 0}
 FIELDDATA = ("Text fields are not optimised for operations that require per-document field data like aggregations and "
              "sorting, so these operations are disabled by default. Please use a keyword field instead. Alternatively, "
@@ -711,7 +744,7 @@ class Engine(More):
         if len(found) == 1:
             return found[0]
         merged = Index("", {})
-        merged.parts = len(found)
+        merged.parts = sum(getattr(ix, "shards", 1) for ix, _ in found)     # each index's own shard count
         for ix, flt in found:
             self._merge_mapping(merged, ix.properties, lenient=True)
             allowed = None if flt is None else set(self._query(ix, flt))
@@ -827,7 +860,7 @@ class Engine(More):
         if flt is not None:
             body = {**body, "query": {"bool": {"must": [body.get("query") or {"match_all": {}}], "filter": [flt]}}}
         out = self._search(ix, body, params)
-        parts = getattr(ix, "parts", 1)
+        parts = getattr(ix, "parts", getattr(ix, "shards", 1))
         out["_shards"] = {"total": parts, "successful": parts, "skipped": 0, "failed": 0}
         if parts == 0 and "max_score" in out["hits"]:
             out["hits"]["max_score"] = 0.0
@@ -940,6 +973,12 @@ class Engine(More):
             name = parts[1] if len(parts) > 1 else None
             if method in ("PUT", "POST") and name:
                 tpl = copy.deepcopy(body or {})
+                extra = [k for k in tpl if k not in ("template", "version", "_meta", "allow_auto_create")]
+                if extra:                                  # (recorded)
+                    raise Failure(400, "x_content_parse_exception", f"[1:2] [component_template] unknown field [{extra[0]}]")
+                if "template" not in tpl:
+                    raise bad("Required [template]")
+                check_index_settings(flatten_settings((tpl.get("template") or {}).get("settings")))
                 settings = (tpl.get("template") or {}).get("settings")
                 if isinstance(settings, dict):
                     def text(v):
@@ -955,12 +994,14 @@ class Engine(More):
                 return 200, {"acknowledged": True}
             if method in ("GET", "HEAD"):
                 found = [n for n in self.components if name is None or fnmatch.fnmatchcase(n, name)]
+                if name is not None and not found and "*" in name:
+                    return 404, {"component_templates": []}    # a pattern that matches nothing (recorded)
                 if name is not None and not found:
                     raise Failure(404, "resource_not_found_exception", f"component template matching [{name}] not found")
                 return 200, {"component_templates": [{"name": n, "component_template": self.components[n]} for n in found]}
             if method == "DELETE" and name:
                 if name not in self.components:
-                    raise Failure(404, "resource_not_found_exception", f"component template matching [{name}] not found")
+                    raise Failure(404, "index_template_missing_exception", f"index_template [{name}] missing")
                 users = sorted(t for t, spec in self.templates.items() if name in (spec.get("composed_of") or []))
                 if users:
                     raise bad(f"component templates [{name}] cannot be removed as they are still in use by index "
@@ -1098,7 +1139,7 @@ class Engine(More):
                     for a, members in sorted(self.aliases.items()) for n, opt in sorted(members.items())
                     if fnmatch.fnmatchcase(a, expression)]
         else:
-            rows = [{"health": "yellow", "status": "close" if ix.closed else "open", "index": ix.name, "uuid": ix.uuid, "pri": "1",
+            rows = [{"health": "yellow", "status": "close" if ix.closed else "open", "index": ix.name, "uuid": ix.uuid, "pri": str(getattr(ix, "shards", 1)),
                      "rep": str(getattr(ix, "replicas", 1)), "docs.count": str(len(ix.docs)), "docs.deleted": "0", "store.size": "1kb", "pri.store.size": "1kb"}
                     for ix in sorted((self.indexes[n] for n in self.indexes if any(
                         fnmatch.fnmatchcase(n, p) or n in self.aliases.get(p, {}) for p in expression.split(","))), key=lambda i: i.name)]
@@ -1122,7 +1163,7 @@ class Engine(More):
         ix, flt = self._target(expression, params)
         if flt is not None:
             query = {"bool": {"must": [query or {"match_all": {}}], "filter": [flt]}}
-        parts = getattr(ix, "parts", 1)
+        parts = getattr(ix, "parts", getattr(ix, "shards", 1))
         count = len(self._matching(ix, query))
         early = {"terminated_early": count > int(params["terminate_after"])} if params.get("terminate_after") else {}
         return 200, {**early, "count": count, "_shards": {"total": parts, "successful": parts, "skipped": 0, "failed": 0}}
@@ -1285,7 +1326,9 @@ class Engine(More):
         if parts[0] == "_mget":
             return self._mget(None, body or {}, params)
         if parts[0] == "_refresh":
-            return 200, {"_shards": {"total": 2 * len(self.indexes), "successful": len(self.indexes), "failed": 0}}
+            every = list(self.indexes.values())
+            return 200, {"_shards": {"total": sum(getattr(i, "shards", 1) * (1 + getattr(i, "replicas", 1)) for i in every),
+                                     "successful": sum(getattr(i, "shards", 1) for i in every), "failed": 0}}
         if parts[0].startswith("_"):
             done = self._global(method, parts, params, body)
             if done is not None:
@@ -1394,12 +1437,18 @@ class Engine(More):
                 if given.get("query.max_nested_depth") is not None and int(given["query.max_nested_depth"]) < 1:
                     raise bad(f"Failed to parse value [{given['query.max_nested_depth']}] for setting "
                               "[index.query.max_nested_depth] must be >= 1")
+                if "number_of_shards" in given and ix.closed:   # closed: final; open: non dynamic, below (recorded)
+                    raise Failure(400, "settings_exception", f"final {ix.name} setting [index.number_of_shards], not updateable")
+                check_index_settings(given)
                 fixed = [k for k in given if k in ("number_of_shards", "codec", "routing_partition_size",
                                                    "derived_source.enabled")]
                 if fixed and not ix.closed:
                     raise bad(f"Can't update non dynamic settings [[{', '.join('index.' + k for k in fixed)}]] for open indices "
                               f"[[{ix.name}/{ix.uuid}]]")
                 for k, v in given.items():
+                    if k == "number_of_replicas":
+                        ix.replicas = 1 if v is None else int(v)
+                        continue
                     if v is None:
                         ix.settings.pop(k, None)
                     else:
@@ -1466,8 +1515,9 @@ class Engine(More):
         if api == "_mget":
             return self._mget(name, body or {}, params)
         if api == "_refresh":
-            self._usable(self._need(name))
-            return 200, {"_shards": WRITE_SHARDS}
+            ix = self._usable(self._need(name)) or self._need(name)
+            shards = getattr(ix, "shards", 1)
+            return 200, {"_shards": {"total": shards * (1 + getattr(ix, "replicas", 1)), "successful": shards, "failed": 0}}
         if api == "_search" and parts[2:3] == ["point_in_time"] and method == "POST":
             return 200, self._pit_open(name, params)
         if api == "_search" and method in ("GET", "POST"):
@@ -1581,7 +1631,13 @@ class Engine(More):
                  "numeric_detection", "dynamic_date_formats", "enabled", "_field_names", "_all", "derived"}
         if len(given) == 1 and next(iter(given)) not in known and isinstance(next(iter(given.values())), dict):
             raise bad("The mapping definition cannot be nested under a type")
-        mappings.setdefault("properties", {}).update(copy.deepcopy(given.get("properties") or {}))
+        def deep(into: dict, add: dict):                 # an object field from the template keeps its other properties
+            for f, spec in add.items():
+                if isinstance(spec, dict) and isinstance(into.get(f), dict) and "properties" in spec and "properties" in into[f]:
+                    deep(into[f]["properties"], spec["properties"])
+                else:
+                    into[f] = spec
+        deep(mappings.setdefault("properties", {}), copy.deepcopy(given.get("properties") or {}))
         for key, value in given.items():
             if key != "properties":
                 mappings[key] = value
@@ -1613,14 +1669,10 @@ class Engine(More):
         ix.major = self.major
         ix.source_spec = mappings.get("_source") if isinstance(mappings.get("_source"), dict) else None
         ix.analysis = defs
-        for source in (template.get("settings") or {}, body.get("settings") or {}):
-            flat = source.get("index", source) if isinstance(source, dict) else {}
-            shards = flat.get("number_of_shards", flat.get("index.number_of_shards")) if isinstance(flat, dict) else None
-            if shards is not None and (not str(shards).isdigit() or int(shards) < 1):
-                raise bad(f"Failed to parse value [{shards}] for setting [index.number_of_shards] must be >= 1")
+        check_index_settings({**flatten_settings(template.get("settings")), **flatten_settings(body.get("settings"))})
         self.indexes[name] = ix
         for source in (template.get("settings") or {}, body.get("settings") or {}):
-            flat = source.get("index", source) if isinstance(source, dict) else {}
+            flat = {k: v for k, v in flatten_settings(source).items() if k != "analysis" and not k.startswith("analysis.")}
             if isinstance(flat, dict) and flat.get("number_of_shards", flat.get("index.number_of_shards")) is not None:
                 ix.shards = int(flat.get("number_of_shards", flat.get("index.number_of_shards")))   # shown; one is searched
             if isinstance(flat, dict) and flat.get("number_of_replicas", flat.get("index.number_of_replicas")) is not None:
@@ -2781,8 +2833,16 @@ class Engine(More):
                 raise Failure(400, "parsing_exception", f"Unknown aggregation type [{kind}]", line=1, col=1,
                               cause={"type": "named_object_not_found_exception",
                                      "reason": f"[1:1] unknown field [{kind}]"})
-            if kind == "histogram" and not float(spec[kind].get("interval") or 0) > 0:
-                raise Failure(400, "x_content_parse_exception", "[1:1] [histogram] failed to parse field [interval]")
+            if kind == "histogram":                        # (recorded on 2.18, 2.19, 3.10)
+                given = spec[kind].get("interval")
+                if given is None:
+                    raise Failure(400, "illegal_argument_exception", "interval must be positive, got: 0.0", in_search=True)
+                try:
+                    positive = float(given) > 0
+                except (TypeError, ValueError):
+                    positive = False
+                if not positive:
+                    raise Failure(400, "x_content_parse_exception", "[1:1] [histogram] failed to parse field [interval]")
             if kind not in ("filter",) and not (spec[kind] or {}).get("field"):
                 raise bad("Required one of fields [field, script], but none were specified. ")
             if kind == "cardinality" and "execution_hint" in (spec[kind] or {}) and self.major < (2, 19):
@@ -2921,7 +2981,7 @@ class Engine(More):
             elif kind == "histogram":
                 step, shift = float(opt["interval"]), float(opt.get("offset") or 0)
                 if not step > 0:                   # documented: the interval must be positive (a loop otherwise)
-                    raise bad(f"[interval] must be >0 for histogram aggregation [{name}]")
+                    raise Failure(400, "illegal_argument_exception", f"interval must be positive, got: {step}", in_search=True)
                 place = lambda v: round(math.floor((float(v) - shift) / step) * step + shift, 10)   # noqa: E731
                 groups = {}
                 for i, v in pairs:

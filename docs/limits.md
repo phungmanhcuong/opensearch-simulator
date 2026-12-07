@@ -89,3 +89,10 @@ marks the phrase), `terminate_after` totals with `size: 0`, and the last digits 
 
 The recordings are the scenarios in `tests/fixtures/scenarios`: what is in them is checked; what is not is the
 author's reading of OpenSearch. If you find a difference, the most useful report is a scenario that shows it.
+
+## Found by the 0.4.0 held-out file and left as they are
+
+A histogram with `extended_bounds.min` above `max` (refused by OpenSearch) and more buckets than `search.max_buckets`
+(503 too_many_buckets_exception); updating a component template so that an index template using it no longer merges
+(refused by OpenSearch); `GET /a,b/_settings` with a comma list of indexes. Searches still run on one shard whatever
+`number_of_shards` says; since 0.4.1 the shard counts in `_shards`, `_cat/indices` and `_refresh` follow the setting.

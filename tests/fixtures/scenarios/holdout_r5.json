@@ -1,0 +1,3375 @@
+[
+ {
+  "name": "comp_tpl_crud_wildcard_and_404",
+  "service": "opensearch",
+  "resources": {
+   "t1": "template",
+   "t2": "template"
+  },
+  "expect": "2.18, 2.19 and 3.10 match; traps emulators returning 404 for empty wildcard GET, dropping version/_meta on overwrite, or returning 200 on second DELETE.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "version": 1,
+     "_meta": {
+      "owner": "team-a"
+     },
+     "template": {
+      "settings": {
+       "number_of_replicas": 0
+      },
+      "mappings": {
+       "properties": {
+        "tag": {
+         "type": "keyword"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_component_template/${t1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "version": 2,
+     "_meta": {
+      "owner": "team-b"
+     },
+     "template": {
+      "settings": {
+       "number_of_replicas": 0
+      },
+      "mappings": {
+       "properties": {
+        "tag": {
+         "type": "keyword"
+        },
+        "n": {
+         "type": "long"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_component_template/${t1}*"
+   },
+   {
+    "method": "GET",
+    "path": "/_component_template/${t2}*"
+   },
+   {
+    "method": "GET",
+    "path": "/_component_template/${t2}"
+   },
+   {
+    "method": "DELETE",
+    "path": "/_component_template/${t1}"
+   },
+   {
+    "method": "DELETE",
+    "path": "/_component_template/${t1}"
+   },
+   {
+    "method": "GET",
+    "path": "/_component_template/${t1}*"
+   }
+  ]
+ },
+ {
+  "name": "comp_tpl_master_timeout_vs_cm_timeout",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "t1": "template",
+   "t2": "template",
+   "t3": "template"
+  },
+  "expect": "2.18 and 2.19 accept master_timeout=5s on component and index templates, while 3.10 rejects master_timeout with 400 illegal_argument_exception; cluster_manager_timeout succeeds on all three.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}?cluster_manager_timeout=5s",
+    "body": {
+     "template": {
+      "settings": {
+       "number_of_shards": 1,
+       "number_of_replicas": 0
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t2}?master_timeout=5s",
+    "body": {
+     "template": {
+      "mappings": {
+       "properties": {
+        "tag": {
+         "type": "keyword"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t3}?master_timeout=5s",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "composed_of": [
+      "${t1}"
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_component_template/${t1}?cluster_manager_timeout=5s"
+   },
+   {
+    "method": "GET",
+    "path": "/_component_template/${t1}?master_timeout=5s"
+   },
+   {
+    "method": "DELETE",
+    "path": "/_index_template/${t3}?cluster_manager_timeout=5s"
+   },
+   {
+    "method": "DELETE",
+    "path": "/_component_template/${t1}?cluster_manager_timeout=5s"
+   }
+  ]
+ },
+ {
+  "name": "comp_tpl_invalid_bodies_and_settings",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "t1": "template"
+  },
+  "expect": "2.18, 2.19 and 3.10 all validate component template structure and index settings at PUT time (exact error wording may differ in 3.10); traps emulators deferring validation until index creation or rejecting empty template {}.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {}
+   },
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "template": {}
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "settings": {
+       "number_of_shards": 0
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "settings": {
+       "index.max_result_window": -1
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {}
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_component_template/${t1}"
+   },
+   {
+    "method": "DELETE",
+    "path": "/_component_template/${t1}"
+   }
+  ]
+ },
+ {
+  "name": "comp_tpl_derived_source_version_diff",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "t1": "template",
+   "t2": "template"
+  },
+  "expect": "2.18 and 2.19 reject index.derived_source.enabled as an unknown setting at component template PUT, while 3.10 accepts it and serves reconstructed _source on GET and search.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "settings": {
+       "index.derived_source.enabled": true,
+       "number_of_shards": 1,
+       "number_of_replicas": 0
+      },
+      "mappings": {
+       "properties": {
+        "title": {
+         "type": "text"
+        },
+        "v": {
+         "type": "long"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t2}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "composed_of": [
+      "${t1}"
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "title": "derived source test",
+     "v": 42
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "v": 42
+      }
+     },
+     "sort": [
+      "_id"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "comp_tpl_skip_list_and_histogram",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "t1": "template",
+   "t2": "template"
+  },
+  "expect": "2.18 rejects mapping parameter skip_list on long/date fields with 400 mapper_parsing_exception, while 3.10 (and possibly 2.19) accepts skip_list in a component template and runs histogram/date_histogram.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "settings": {
+       "number_of_shards": 1,
+       "number_of_replicas": 0
+      },
+      "mappings": {
+       "properties": {
+        "v": {
+         "type": "long",
+         "skip_list": true
+        },
+        "ts": {
+         "type": "date",
+         "skip_list": true
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t2}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "composed_of": [
+      "${t1}"
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "v": 5,
+      "ts": "2024-01-01T00:00:00Z"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "v": 15,
+      "ts": "2024-01-03T00:00:00Z"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "histogram": {
+        "field": "v",
+        "interval": 10
+       }
+      },
+      "dh": {
+       "date_histogram": {
+        "field": "ts",
+        "calendar_interval": "day"
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "composed_of_order_and_object_deep_merge",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "t1": "template",
+   "t2": "template",
+   "t3": "template"
+  },
+  "expect": "2.18, 2.19 and 3.10 match; traps emulators that fail to normalize flat/shorthand/nested setting keys across composed_of or fail to deep-merge nested object properties with later components and the index template winning.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "settings": {
+       "index.max_result_window": 10,
+       "index.number_of_replicas": 0
+      },
+      "mappings": {
+       "properties": {
+        "user": {
+         "type": "object",
+         "properties": {
+          "name": {
+           "type": "text"
+          },
+          "age": {
+           "type": "integer"
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "region": {
+             "type": "keyword"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t2}",
+    "body": {
+     "template": {
+      "settings": {
+       "max_result_window": 6
+      },
+      "mappings": {
+       "properties": {
+        "user": {
+         "type": "object",
+         "properties": {
+          "age": {
+           "type": "long"
+          },
+          "role": {
+           "type": "keyword"
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "tier": {
+             "type": "integer"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t3}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "composed_of": [
+      "${t1}",
+      "${t2}"
+     ],
+     "template": {
+      "settings": {
+       "index": {
+        "max_result_window": 4
+       }
+      },
+      "mappings": {
+       "properties": {
+        "user": {
+         "type": "object",
+         "properties": {
+          "email": {
+           "type": "keyword"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings"
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "user": {
+       "name": "alice",
+       "age": 3000000000,
+       "role": "admin",
+       "email": "a@example.com",
+       "meta": {
+        "region": "sg",
+        "tier": 1
+       }
+      }
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "user": {
+       "name": "bob",
+       "age": 25,
+       "role": "user",
+       "email": "b@example.com",
+       "meta": {
+        "region": "vn",
+        "tier": 2
+       }
+      }
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "from": 2,
+     "size": 2,
+     "sort": [
+      "_id"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "from": 2,
+     "size": 3,
+     "sort": [
+      "_id"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "composed_of_alias_replacement_not_deep_merge",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "a1": "alias",
+   "a2": "alias",
+   "t1": "template",
+   "t2": "template",
+   "t3": "template"
+  },
+  "expect": "2.18, 2.19 and 3.10 match; traps emulators that deep-merge alias dicts across composed_of instead of replacing the entire alias entry for a1 so t1's filter is cleared by t2.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "mappings": {
+       "properties": {
+        "env": {
+         "type": "keyword"
+        }
+       }
+      },
+      "aliases": {
+       "${a1}": {
+        "filter": {
+         "term": {
+          "env": "prod"
+         }
+        },
+        "is_write_index": false
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t2}",
+    "body": {
+     "template": {
+      "aliases": {
+       "${a1}": {},
+       "${a2}": {
+        "filter": {
+         "term": {
+          "env": "dev"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t3}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "composed_of": [
+      "${t1}",
+      "${t2}"
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_alias"
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "env": "prod"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "env": "dev"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${a1}/_search",
+    "body": {
+     "sort": [
+      "_id"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${a2}/_search",
+    "body": {
+     "sort": [
+      "_id"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "composed_of_component_mutated_after_index_template",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index",
+   "t1": "template",
+   "t2": "template"
+  },
+  "expect": "2.18, 2.19 and 3.10 match; traps emulators that snapshot composed_of when the index template is PUT instead of resolving the updated component at index creation time while leaving earlier indices untouched.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "settings": {
+       "number_of_shards": 2,
+       "number_of_replicas": 0
+      },
+      "mappings": {
+       "properties": {
+        "a": {
+         "type": "keyword"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t2}",
+    "body": {
+     "index_patterns": [
+      "${i1}*",
+      "${i2}*"
+     ],
+     "composed_of": [
+      "${t1}"
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "settings": {
+       "number_of_shards": 3,
+       "number_of_replicas": 0
+      },
+      "mappings": {
+       "properties": {
+        "b": {
+         "type": "long"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings"
+   },
+   {
+    "method": "GET",
+    "path": "/_cat/indices/${i1}?format=json&h=pri,rep"
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_mapping"
+   },
+   {
+    "method": "GET",
+    "path": "/${i2}/_settings"
+   },
+   {
+    "method": "GET",
+    "path": "/_cat/indices/${i2}?format=json&h=pri,rep"
+   }
+  ]
+ },
+ {
+  "name": "composed_of_component_update_causing_conflict",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "t1": "template",
+   "t2": "template"
+  },
+  "expect": "2.18, 2.19 and 3.10 reject updating a component template when the new definition makes an existing composed index template invalid (exact error text may differ in 3.10); traps emulators that do not re-validate referencing index templates.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "mappings": {
+       "properties": {
+        "info": {
+         "type": "object",
+         "properties": {
+          "a": {
+           "type": "keyword"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t2}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "composed_of": [
+      "${t1}"
+     ],
+     "template": {
+      "mappings": {
+       "properties": {
+        "info": {
+         "properties": {
+          "b": {
+           "type": "long"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "mappings": {
+       "properties": {
+        "info": {
+         "type": "keyword"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_component_template/${t1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   }
+  ]
+ },
+ {
+  "name": "composed_of_index_overrides_on_create",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index",
+   "a1": "alias",
+   "a2": "alias",
+   "t1": "template",
+   "t2": "template"
+  },
+  "expect": "2.18, 2.19 and 3.10 match; traps emulators mis-merging index-create settings, object subfields, dynamic strict, aliases, or conflicting field type overrides on top of composed templates.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "settings": {
+       "number_of_shards": 3,
+       "number_of_replicas": 0,
+       "max_result_window": 10
+      },
+      "mappings": {
+       "dynamic": "strict",
+       "properties": {
+        "meta": {
+         "type": "object",
+         "properties": {
+          "a": {
+           "type": "keyword"
+          }
+         }
+        },
+        "score": {
+         "type": "integer"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t2}",
+    "body": {
+     "index_patterns": [
+      "${i1}*",
+      "${i2}*"
+     ],
+     "composed_of": [
+      "${t1}"
+     ],
+     "template": {
+      "settings": {
+       "max_result_window": 8
+      },
+      "aliases": {
+       "${a1}": {}
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "number_of_shards": 2,
+      "max_result_window": 5
+     },
+     "mappings": {
+      "properties": {
+       "meta": {
+        "properties": {
+         "b": {
+          "type": "long"
+         }
+        }
+       }
+      }
+     },
+     "aliases": {
+      "${a2}": {}
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_alias"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "meta": {
+      "a": "ok",
+      "b": 7
+     },
+     "score": 5
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "unknown_field": "boom"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "score": {
+        "type": "double"
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "composed_of_delete_in_use_and_order",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "t1": "template",
+   "t2": "template",
+   "t3": "template"
+  },
+  "expect": "2.18, 2.19 and 3.10 block deleting a component template while any index template references it and allow deletion once detached via update or index template deletion (error phrasing may differ slightly in 3.10).",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "mappings": {
+       "properties": {
+        "a": {
+         "type": "keyword"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t2}",
+    "body": {
+     "template": {
+      "mappings": {
+       "properties": {
+        "b": {
+         "type": "long"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t3}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "composed_of": [
+      "${t1}",
+      "${t2}"
+     ]
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/_component_template/${t1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t3}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "composed_of": [
+      "${t2}"
+     ]
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/_component_template/${t1}"
+   },
+   {
+    "method": "DELETE",
+    "path": "/_component_template/${t2}"
+   },
+   {
+    "method": "DELETE",
+    "path": "/_index_template/${t3}"
+   },
+   {
+    "method": "DELETE",
+    "path": "/_component_template/${t2}"
+   },
+   {
+    "method": "GET",
+    "path": "/_component_template/${t1}*"
+   }
+  ]
+ },
+ {
+  "name": "composed_of_missing_and_duplicate_components",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "t1": "template",
+   "t2": "template"
+  },
+  "expect": "2.18, 2.19 and 3.10 reject missing or duplicate component names in composed_of with 400 and accept an index template with composed_of and no template key; traps emulators allowing duplicates or requiring template.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t2}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "composed_of": [
+      "${t1}"
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "mappings": {
+       "properties": {
+        "tag": {
+         "type": "keyword"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t2}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "composed_of": [
+      "${t1}",
+      "${t1}"
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t2}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "composed_of": [
+      "${t1}"
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_index_template/${t2}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   }
+  ]
+ },
+ {
+  "name": "composed_of_priority_collision_and_winner",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "t1": "template",
+   "t2": "template",
+   "t3": "template"
+  },
+  "expect": "2.18, 2.19 and 3.10 reject two overlapping index templates at the same priority and apply ONLY the single highest-priority index template without merging lower-priority composed_of components.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "settings": {
+       "number_of_shards": 2,
+       "number_of_replicas": 0
+      },
+      "mappings": {
+       "properties": {
+        "from_low": {
+         "type": "keyword"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t2}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "priority": 10,
+     "composed_of": [
+      "${t1}"
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t3}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "priority": 10,
+     "template": {
+      "mappings": {
+       "properties": {
+        "from_high": {
+         "type": "long"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t3}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "priority": 20,
+     "template": {
+      "mappings": {
+       "properties": {
+        "from_high": {
+         "type": "long"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings"
+   },
+   {
+    "method": "GET",
+    "path": "/_cat/indices/${i1}?format=json&h=pri"
+   }
+  ]
+ },
+ {
+  "name": "shard_count_across_settings_cat_search_count_refresh",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "t1": "template",
+   "t2": "template"
+  },
+  "expect": "2.18, 2.19 and 3.10 match; traps emulators returning integer shard counts, _shards.total=1 on a 3-shard index, or failing to count unassigned replicas in _refresh _shards.total (6 vs 3 in _search/_count).",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "settings": {
+       "number_of_shards": 3,
+       "number_of_replicas": 1
+      },
+      "mappings": {
+       "properties": {
+        "v": {
+         "type": "long"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t2}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "composed_of": [
+      "${t1}"
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "v": 10
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "v": 20
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "v": 30
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "v": 40
+     }
+    ]
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings"
+   },
+   {
+    "method": "GET",
+    "path": "/_cat/indices/${i1}?format=json&h=pri,rep,docs.count"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      {
+       "v": "asc"
+      },
+      "_id"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_count",
+    "body": {
+     "query": {
+      "range": {
+       "v": {
+        "gte": 20
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_refresh"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings",
+    "body": {
+     "index.number_of_replicas": 0
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_refresh"
+   },
+   {
+    "method": "GET",
+    "path": "/_cat/indices/${i1}?format=json&h=pri,rep"
+   }
+  ]
+ },
+ {
+  "name": "shard_count_static_final_even_when_closed",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "expect": "2.18, 2.19 and 3.10 reject changing index.number_of_shards on both open and closed indices because it is a final setting, while allowing index.number_of_replicas on a closed index.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "number_of_shards": 2,
+      "number_of_replicas": 0
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings",
+    "body": {
+     "index.number_of_shards": 3
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_close"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings",
+    "body": {
+     "index.number_of_shards": 3
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings",
+    "body": {
+     "index.number_of_replicas": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_open"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings"
+   }
+  ]
+ },
+ {
+  "name": "shard_count_multi_index_search_and_count",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index",
+   "t1": "template",
+   "t2": "template",
+   "t3": "template"
+  },
+  "expect": "2.18, 2.19 and 3.10 match; traps emulators reporting _shards.total=2 instead of 5 (2 + 3) when searching or counting across two indices with different component-driven shard counts.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "settings": {
+       "number_of_shards": 2,
+       "number_of_replicas": 0
+      },
+      "mappings": {
+       "properties": {
+        "v": {
+         "type": "long"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t2}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "composed_of": [
+      "${t1}"
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t3}",
+    "body": {
+     "index_patterns": [
+      "${i2}*"
+     ],
+     "template": {
+      "settings": {
+       "number_of_shards": 3,
+       "number_of_replicas": 0
+      },
+      "mappings": {
+       "properties": {
+        "v": {
+         "type": "long"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}"
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "v": 1
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "v": 3
+     },
+     {
+      "index": {
+       "_index": "${i2}",
+       "_id": "3"
+      }
+     },
+     {
+      "v": 2
+     },
+     {
+      "index": {
+       "_index": "${i2}",
+       "_id": "4"
+      }
+     },
+     {
+      "v": 4
+     }
+    ]
+   },
+   {
+    "method": "GET",
+    "path": "/${i1},${i2}/_settings"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1},${i2}/_count"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1},${i2}/_search",
+    "body": {
+     "sort": [
+      {
+       "v": "asc"
+      },
+      "_id"
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_cat/indices/${i1}?format=json&h=pri,rep,docs.count"
+   },
+   {
+    "method": "GET",
+    "path": "/_cat/indices/${i2}?format=json&h=pri,rep,docs.count"
+   }
+  ]
+ },
+ {
+  "name": "comp_tpl_text_bm25_lucene10_vs_9",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "t1": "template",
+   "t2": "template"
+  },
+  "expect": "3.10 uses Lucene 10 BM25 scoring which can differ from Lucene 9 in 2.18/2.19 on varied-length text fields; also tests match_only_text constant scoring, copy_to from a component template, and terminated_early true vs false.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "settings": {
+       "number_of_shards": 1,
+       "number_of_replicas": 0
+      },
+      "mappings": {
+       "properties": {
+        "title": {
+         "type": "text",
+         "copy_to": "all_text"
+        },
+        "summary": {
+         "type": "match_only_text"
+        },
+        "all_text": {
+         "type": "text"
+        },
+        "tag": {
+         "type": "keyword"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t2}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "composed_of": [
+      "${t1}"
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "title": "fox",
+      "summary": "quick brown fox",
+      "tag": "x"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "title": "quick brown fox jumps over lazy dog",
+      "summary": "fox",
+      "tag": "x"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "title": "fox fox runs through silent forest valley at dawn",
+      "summary": "fox fox",
+      "tag": "x"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "title": "red fox watches river",
+      "summary": "red fox",
+      "tag": "x"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "title": "calm mountain stream",
+      "summary": "no match",
+      "tag": "x"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "title": "fox"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "summary": "fox"
+      }
+     },
+     "sort": [
+      "_id"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "tag": "x"
+      }
+     },
+     "terminate_after": 2
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "all_text": "fox"
+      }
+     },
+     "terminate_after": 100
+    }
+   }
+  ]
+ },
+ {
+  "name": "comp_tpl_terms_lookup_3x_query_and_alias",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "i2": "index",
+   "a1": "alias",
+   "t1": "template",
+   "t2": "template"
+  },
+  "expect": "2.18 and 2.19 reject terms lookup with query instead of id (400 parsing_exception), while 3.10 supports query-based terms lookup; also verifies alias and flat_object from a component template.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "settings": {
+       "number_of_shards": 1,
+       "number_of_replicas": 0
+      },
+      "mappings": {
+       "properties": {
+        "code": {
+         "type": "keyword"
+        },
+        "meta": {
+         "type": "flat_object"
+        }
+       }
+      },
+      "aliases": {
+       "${a1}": {}
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t2}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "composed_of": [
+      "${t1}"
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i2}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "allowed": {
+        "type": "keyword"
+       },
+       "active": {
+        "type": "boolean"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "code": "k1",
+      "meta": {
+       "tier": "gold"
+      }
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "code": "k2",
+      "meta": {
+       "tier": "silver"
+      }
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "code": "k3",
+      "meta": {
+       "tier": "bronze"
+      }
+     },
+     {
+      "index": {
+       "_index": "${i2}",
+       "_id": "1"
+      }
+     },
+     {
+      "allowed": [
+       "k1",
+       "k3"
+      ],
+      "active": true
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${a1}/_search",
+    "body": {
+     "query": {
+      "terms": {
+       "code": {
+        "index": "${i2}",
+        "id": "1",
+        "path": "allowed"
+       }
+      }
+     },
+     "sort": [
+      "_id"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${a1}/_search",
+    "body": {
+     "query": {
+      "terms": {
+       "code": {
+        "index": "${i2}",
+        "query": {
+         "term": {
+          "active": true
+         }
+        },
+        "path": "allowed"
+       }
+      }
+     },
+     "sort": [
+      "_id"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "hist_fractional_interval_precision_and_negatives",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "expect": "2.18, 2.19 and 3.10 match; traps emulators using naive float floor(v/interval)*interval which mis-buckets 0.3, 0.6, 0.7 or negative values at interval 0.1 and mishandles fractional offset 0.1 with interval 0.25.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "v": {
+        "type": "double"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "v": -0.35
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "v": -0.3
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "v": -0.1
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "v": 0.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "v": 0.1
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "6"
+      }
+     },
+     {
+      "v": 0.2
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "7"
+      }
+     },
+     {
+      "v": 0.3
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "8"
+      }
+     },
+     {
+      "v": 0.35
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "9"
+      }
+     },
+     {
+      "v": 0.6
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "10"
+      }
+     },
+     {
+      "v": 0.7
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h_zero": {
+       "histogram": {
+        "field": "v",
+        "interval": 0.1,
+        "min_doc_count": 0
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h_one": {
+       "histogram": {
+        "field": "v",
+        "interval": 0.1,
+        "min_doc_count": 1
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h_off": {
+       "histogram": {
+        "field": "v",
+        "interval": 0.25,
+        "offset": 0.1,
+        "min_doc_count": 0
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "hist_offset_and_extended_bounds_unaligned",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "expect": "2.18, 2.19 and 3.10 match; traps emulators that fail to snap unaligned extended_bounds to offset + k*interval, let extended_bounds override min_doc_count=1, or clip data outside narrower extended_bounds.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "v": {
+        "type": "double"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "v": -12.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "v": 4.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "v": 15.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "v": 22.0
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h_ext": {
+       "histogram": {
+        "field": "v",
+        "interval": 10,
+        "offset": 3,
+        "min_doc_count": 0,
+        "extended_bounds": {
+         "min": -20,
+         "max": 35
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h_mdc1": {
+       "histogram": {
+        "field": "v",
+        "interval": 10,
+        "offset": 3,
+        "min_doc_count": 1,
+        "extended_bounds": {
+         "min": -20,
+         "max": 35
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h_narrow": {
+       "histogram": {
+        "field": "v",
+        "interval": 10,
+        "offset": 3,
+        "min_doc_count": 0,
+        "extended_bounds": {
+         "min": 5,
+         "max": 15
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "hist_empty_result_with_extended_bounds_and_pipelines",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "expect": "2.18, 2.19 and 3.10 match; traps emulators returning empty buckets when 0 docs match despite extended_bounds + min_doc_count=0, mishandling missing values, or letting null sub-aggs in empty buckets break avg_bucket/sum_bucket.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "v": {
+        "type": "long"
+       },
+       "w": {
+        "type": "double"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "v": 0,
+      "w": 10.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "v": 20,
+      "w": 30.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "w": 50.0
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "query": {
+      "match_none": {}
+     },
+     "aggs": {
+      "h": {
+       "histogram": {
+        "field": "v",
+        "interval": 5,
+        "min_doc_count": 0,
+        "extended_bounds": {
+         "min": 0,
+         "max": 15
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "query": {
+      "match_none": {}
+     },
+     "aggs": {
+      "h": {
+       "histogram": {
+        "field": "v",
+        "interval": 5,
+        "min_doc_count": 0
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "histogram": {
+        "field": "v",
+        "interval": 5,
+        "min_doc_count": 0
+       },
+       "aggs": {
+        "avg_w": {
+         "avg": {
+          "field": "w"
+         }
+        }
+       }
+      },
+      "avg_of_avgs": {
+       "avg_bucket": {
+        "buckets_path": "h>avg_w"
+       }
+      },
+      "sum_of_avgs": {
+       "sum_bucket": {
+        "buckets_path": "h>avg_w"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h_miss": {
+       "histogram": {
+        "field": "v",
+        "interval": 10,
+        "missing": 10,
+        "min_doc_count": 0
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "hist_wrong_intervals_bounds_and_max_buckets",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "expect": "2.18, 2.19 and 3.10 reject interval <= 0, missing/string interval, min > max extended_bounds, keyword field (400), and >65536 empty buckets (503 too_many_buckets_exception) while succeeding with min_doc_count=1; exact error messages may shift in 3.10.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "v": {
+        "type": "long"
+       },
+       "tag": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "v": 0,
+      "tag": "a"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "v": 100000,
+      "tag": "b"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "histogram": {
+        "field": "v",
+        "interval": 0
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "histogram": {
+        "field": "v",
+        "interval": -5
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "histogram": {
+        "field": "v"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "histogram": {
+        "field": "v",
+        "interval": "bad"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "histogram": {
+        "field": "v",
+        "interval": 10,
+        "extended_bounds": {
+         "min": 50,
+         "max": 10
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "histogram": {
+        "field": "tag",
+        "interval": 10
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "histogram": {
+        "field": "v",
+        "interval": 1,
+        "min_doc_count": 0
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "histogram": {
+        "field": "v",
+        "interval": 1,
+        "min_doc_count": 1
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "hist_offset_edge_negative_and_ge_interval",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "expect": "2.18, 2.19 and 3.10 match on offset normalization vs rejection for negative offset (-3), offset equal to interval (10), and offset greater than interval (13); traps emulators hardcoding 0 <= offset < interval or skipping modulo normalization.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "v": {
+        "type": "double"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "v": -5.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "v": 0.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "v": 7.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "v": 13.0
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "v": 22.0
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h_neg": {
+       "histogram": {
+        "field": "v",
+        "interval": 10,
+        "offset": -3,
+        "min_doc_count": 0
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h_eq": {
+       "histogram": {
+        "field": "v",
+        "interval": 10,
+        "offset": 10,
+        "min_doc_count": 0
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h_gt": {
+       "histogram": {
+        "field": "v",
+        "interval": 10,
+        "offset": 13,
+        "min_doc_count": 0
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "hist_with_cardinality_hint_and_percentiles_unsigned_long",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "t1": "template",
+   "t2": "template"
+  },
+  "expect": "Cardinality execution_hint handling and percentiles TDigest precision can differ across 2.18, 2.19 and 3.10; also tests histogram on unsigned_long with bucket_sort from a component template.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "settings": {
+       "number_of_shards": 1,
+       "number_of_replicas": 0
+      },
+      "mappings": {
+       "properties": {
+        "v": {
+         "type": "long"
+        },
+        "big": {
+         "type": "unsigned_long"
+        },
+        "cat": {
+         "type": "keyword"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t2}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "composed_of": [
+      "${t1}"
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "v": 2,
+      "big": 100,
+      "cat": "a"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "v": 8,
+      "big": 150,
+      "cat": "b"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "v": 12,
+      "big": 210,
+      "cat": "a"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "v": 17,
+      "big": 250,
+      "cat": "c"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "v": 24,
+      "big": 320,
+      "cat": "b"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "6"
+      }
+     },
+     {
+      "v": 29,
+      "big": 380,
+      "cat": "d"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "histogram": {
+        "field": "v",
+        "interval": 10
+       },
+       "aggs": {
+        "u_ord": {
+         "cardinality": {
+          "field": "cat",
+          "execution_hint": "ordinals"
+         }
+        },
+        "u_dir": {
+         "cardinality": {
+          "field": "cat",
+          "execution_hint": "direct"
+         }
+        },
+        "p": {
+         "percentiles": {
+          "field": "v",
+          "percents": [
+           25,
+           50,
+           75
+          ]
+         }
+        },
+        "bs": {
+         "bucket_sort": {
+          "from": 1,
+          "size": 2
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h_big": {
+       "histogram": {
+        "field": "big",
+        "interval": 100
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "settings_max_result_window_validation_and_reset",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "expect": "2.18, 2.19 and 3.10 enforce max_result_window >= 1 and <= Int32.MAX_VALUE, reject from + size > window even when size is 0, and reset to 10000 on null update; error types/messages may vary slightly in 3.10.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "index.max_result_window": 0
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "index.max_result_window": -5
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "index.max_result_window": 2147483648
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "index.max_result_window": "abc"
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "index.max_result_window": 3,
+      "number_of_replicas": 0
+     },
+     "mappings": {
+      "properties": {
+       "v": {
+        "type": "long"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "v": 1
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "v": 2
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "v": 3
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "v": 4
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "5"
+      }
+     },
+     {
+      "v": 5
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "6"
+      }
+     },
+     {
+      "v": 6
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "from": 1,
+     "size": 2,
+     "sort": [
+      {
+       "v": "asc"
+      },
+      "_id"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "from": 2,
+     "size": 2,
+     "sort": [
+      {
+       "v": "asc"
+      },
+      "_id"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "from": 4,
+     "size": 0
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings",
+    "body": {
+     "index.max_result_window": 0
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings",
+    "body": {
+     "index.max_result_window": null
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "from": 2,
+     "size": 4,
+     "sort": [
+      {
+       "v": "asc"
+      },
+      "_id"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "settings_number_of_shards_and_replicas_validation",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "expect": "2.18, 2.19 and 3.10 reject invalid shard/replica counts (0, negative, non-numeric, 1025) with 400 and accept numeric strings like \"2\" and \"0\"; traps emulators doing strict JSON int checks or ignoring upper shard bounds.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "number_of_shards": 0
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "number_of_shards": -2
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "number_of_shards": "two"
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "number_of_shards": 1025
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "number_of_replicas": -1
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "number_of_shards": "2",
+      "number_of_replicas": "0"
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings",
+    "body": {
+     "number_of_replicas": -1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings",
+    "body": {
+     "number_of_replicas": "abc"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings"
+   },
+   {
+    "method": "GET",
+    "path": "/_cat/indices/${i1}?format=json&h=pri,rep"
+   }
+  ]
+ },
+ {
+  "name": "settings_total_fields_limit_via_component_and_dynamic",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "t1": "template",
+   "t2": "template"
+  },
+  "expect": "2.18, 2.19 and 3.10 reject total_fields.limit=0 in a component template, enforce limit=3 on dynamic fields, and allow dynamic updates via _settings; flat_settings=true response formatting traps emulators.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "settings": {
+       "index.mapping.total_fields.limit": 0
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "settings": {
+       "index.mapping.total_fields.limit": 3,
+       "number_of_replicas": 0
+      },
+      "mappings": {
+       "properties": {
+        "a": {
+         "type": "keyword"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t2}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "composed_of": [
+      "${t1}"
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "a": "x",
+     "b": 1,
+     "c": 2
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "a": "y",
+     "d": 3
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings",
+    "body": {
+     "index.mapping.total_fields.limit": 6
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings?flat_settings=true"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/2?refresh=true",
+    "body": {
+     "a": "y",
+     "d": 3
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      "_id"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "settings_legacy_params_and_template_query_version_diff",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index",
+   "t1": "template",
+   "t2": "template"
+  },
+  "expect": "master_timeout=5s on _settings succeeds in 2.18/2.19 and fails 400 in 3.10; include_type_name, legacy typed mapping/doc paths, and the template query without a search pipeline expose error/behavior diffs between 2.18, 2.19 and 3.10.",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "body": {
+     "template": {
+      "settings": {
+       "number_of_shards": 2,
+       "number_of_replicas": 0
+      },
+      "mappings": {
+       "properties": {
+        "title": {
+         "type": "text"
+        },
+        "tag": {
+         "type": "keyword"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t2}",
+    "body": {
+     "index_patterns": [
+      "${i1}*"
+     ],
+     "composed_of": [
+      "${t1}"
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}?include_type_name=true"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}"
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_settings?master_timeout=5s",
+    "body": {
+     "index.max_result_window": 20
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_mapping/mytype",
+    "body": {
+     "properties": {
+      "extra": {
+       "type": "keyword"
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/mytype/1?refresh=true",
+    "body": {
+     "title": "legacy doc",
+     "tag": "a"
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?refresh=true",
+    "body": {
+     "title": "quick fox",
+     "tag": "a"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "template": {
+       "match": {
+        "title": "${q}"
+       }
+      }
+     }
+    }
+   }
+  ]
+ }
+]

@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-07
+
+### Fixed
+- From the held-out file Gemini wrote for 0.4.0, recorded on 2.18, 2.19 and 3.10 and scored once on the frozen 0.4.0
+  (11, 11 and 13 of 27 scenarios agreed; now 18, 18 and 20): component templates refuse a body without `template`,
+  unknown fields and bad settings; a pattern that matches no component template is `404 {"component_templates": []}`;
+  deleting a missing one is `index_template_missing_exception`; object fields from templates and the request merge
+  their properties; settings in every form (top level, `index` object, nested objects) are read and checked
+  (`number_of_shards` 1 to 1024, `number_of_replicas` >= 0, `max_result_window` >= 1, with the server's messages);
+  `number_of_shards` of a closed index is final; `number_of_replicas` set later shows in `_cat/indices`; shard counts
+  in `_shards` of search, count and refresh and the `pri` column follow `number_of_shards`; histogram intervals:
+  missing, zero, negative and non-numeric as recorded (the 0.4.0 message for a zero interval was not the server's).
+
 ## [0.4.0] - 2026-12-07
 
 ### Added
