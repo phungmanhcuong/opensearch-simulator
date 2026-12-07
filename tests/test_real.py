@@ -50,6 +50,7 @@ FLOORS = {
     ('3.10', 'p4_os_r1a.json'): 0.94,
     ('3.10', 'p4_os_r1b.json'): 1.0,
     ('3.10', 'p4_os_r2a.json'): 0.92,
+    ('2.18', 'features_0_4.json'): 1.0, ('2.19', 'features_0_4.json'): 1.0, ('3.10', 'features_0_4.json'): 1.0,
 }
 
 

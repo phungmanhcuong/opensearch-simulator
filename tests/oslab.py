@@ -18,7 +18,7 @@ VOLATILE = {"took", "uuid", "creation_date", "provided_name", "index_uuid", "nod
             "creation_time", "index.creation_date", "index.uuid"}   # the last two: settings shown with flat_settings
 GLOBAL_PATHS = ("/_bulk", "/_mget", "/_msearch", "/_refresh", "/_analyze", "/_aliases", "/_reindex", "/_cluster/health",
                 "/", "/_search/scroll", "/_search/point_in_time", "/_search")   # /_search only with a point in time (see run)
-OWNED_PATHS = ("_alias", "_index_template", "_cat/indices", "_cat/count", "_cat/aliases")     # /<these>/<a name of the scenario>
+OWNED_PATHS = ("_alias", "_index_template", "_component_template", "_cat/indices", "_cat/count", "_cat/aliases")     # /<these>/<a name of the scenario>
 HARMLESS = ("nosuch-index-zz", "Bad_Name", "_bad")      # names that must not exist or cannot be created
 
 
@@ -113,6 +113,7 @@ def cleanup(send, names: dict):
     for n in names.values():
         send("DELETE", "/" + n + "*", None)
         send("DELETE", "/_index_template/" + n, None)
+        send("DELETE", "/_component_template/" + n, None)
 
 
 def mask(record: dict) -> dict:

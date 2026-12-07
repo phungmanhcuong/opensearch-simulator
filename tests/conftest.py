@@ -36,3 +36,10 @@ def load(kind: str, name: str) -> list:
 def sim():
     with Simulator() as s:
         yield s
+
+# the fixtures come from the pytest11 entry point once the package is installed; from a plain checkout, load them
+import importlib.metadata as _md  # noqa: E402
+
+PLUGIN_INSTALLED = any(ep.value == "opensearch_simulator.pytest_plugin" for ep in _md.entry_points(group="pytest11"))
+if not PLUGIN_INSTALLED:
+    pytest_plugins = ["opensearch_simulator.pytest_plugin"]

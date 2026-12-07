@@ -556,6 +556,7 @@ class Engine(More):
         self.indexes: dict = {}
         self.aliases: dict = {}         # alias -> {index name: {"filter": ..., "is_write_index": ...}}
         self.templates: dict = {}       # name -> index template body
+        self.components: dict = {}      # name -> component template body (composed_of)
 
     # ------------------------------------------------------------------------------------------- routing
     def request(self, method: str, path: str, body=None) -> tuple:
@@ -897,7 +898,22 @@ class Engine(More):
             if any(fnmatch.fnmatchcase(name, p) for p in tpl.get("index_patterns") or []):
                 if best is None or tpl.get("priority", 0) > best.get("priority", 0):
                     best = tpl
-        return copy.deepcopy((best or {}).get("template") or {})
+        merged: dict = {}
+        for part in [self.components.get(c, {}).get("template") or {} for c in (best or {}).get("composed_of") or []] \
+                + [(best or {}).get("template") or {}]:      # component templates in order, then the template's own
+            for key, value in copy.deepcopy(part).items():
+                if key == "mappings":
+                    m = merged.setdefault("mappings", {})
+                    m.setdefault("properties", {}).update(value.get("properties") or {})
+                    m.update({k: v for k, v in value.items() if k != "properties"})
+                elif key == "settings":
+                    idx = merged.setdefault("settings", {}).setdefault("index", {})
+                    idx.update(value.get("index", value))
+                elif key == "aliases":
+                    merged.setdefault("aliases", {}).update(value)
+                else:
+                    merged[key] = value
+        return merged
 
     def _global(self, method, parts, params, body) -> Optional[tuple]:
         """Requests that do not start with an index name."""
@@ -912,10 +928,38 @@ class Engine(More):
                 f.body = lambda index=None: {"error": f"alias [{wanted}] missing", "status": 404}
                 raise f
             return 200, view
+        if head == "_component_template":                     # recorded on 2.18, 2.19, 3.10 (features_0_4.json)
+            name = parts[1] if len(parts) > 1 else None
+            if method in ("PUT", "POST") and name:
+                tpl = copy.deepcopy(body or {})
+                settings = (tpl.get("template") or {}).get("settings")
+                if settings is not None:
+                    flat = settings.get("index", {k.replace("index.", "", 1): v for k, v in settings.items()})
+                    tpl["template"]["settings"] = {"index": {k: str(v) for k, v in flat.items()}}
+                self.components[name] = tpl
+                return 200, {"acknowledged": True}
+            if method in ("GET", "HEAD"):
+                found = [n for n in self.components if name is None or fnmatch.fnmatchcase(n, name)]
+                if name is not None and not found:
+                    raise Failure(404, "resource_not_found_exception", f"component template matching [{name}] not found")
+                return 200, {"component_templates": [{"name": n, "component_template": self.components[n]} for n in found]}
+            if method == "DELETE" and name:
+                if name not in self.components:
+                    raise Failure(404, "resource_not_found_exception", f"component template matching [{name}] not found")
+                users = sorted(t for t, spec in self.templates.items() if name in (spec.get("composed_of") or []))
+                if users:
+                    raise bad(f"component templates [{name}] cannot be removed as they are still in use by index "
+                              f"templates [{', '.join(users)}]")
+                del self.components[name]
+                return 200, {"acknowledged": True}
         if head == "_index_template":
             name = parts[1] if len(parts) > 1 else None
             if method in ("PUT", "POST") and name:
                 tpl = copy.deepcopy(body or {})
+                missing = [c for c in tpl.get("composed_of") or [] if c not in self.components]
+                if missing:
+                    raise Failure(400, "invalid_index_template_exception", f"index_template [{name}] invalid, cause [index "
+                                  f"template [{name}] specifies component templates [{', '.join(missing)}] that do not exist]")
                 settings = (tpl.get("template") or {}).get("settings")
                 if settings is not None:
                     flat = settings.get("index", {k.replace("index.", "", 1): v for k, v in settings.items()})
@@ -996,7 +1040,7 @@ class Engine(More):
                 True: {"query.max_nested_depth": "20", "mapping.depth.limit": "20", "derived_source.enabled": "false"}}
 
     def _settings(self, ix: Index) -> dict:
-        return {"replication": {"type": "DOCUMENT"}, "number_of_shards": "1", "provided_name": ix.name,
+        return {"replication": {"type": "DOCUMENT"}, "number_of_shards": str(getattr(ix, "shards", 1)), "provided_name": ix.name,
                 "creation_date": str(ix.created), "number_of_replicas": str(getattr(ix, "replicas", 1)), "uuid": ix.uuid,
                 "version": {"created": CREATED[self.version]}, **self._nest(ix.settings),
                 **({"analysis": self._texts(ix.analysis)} if ix.analysis else {})}
@@ -1555,6 +1599,8 @@ class Engine(More):
         self.indexes[name] = ix
         for source in (template.get("settings") or {}, body.get("settings") or {}):
             flat = source.get("index", source) if isinstance(source, dict) else {}
+            if isinstance(flat, dict) and flat.get("number_of_shards", flat.get("index.number_of_shards")) is not None:
+                ix.shards = int(flat.get("number_of_shards", flat.get("index.number_of_shards")))   # shown; one is searched
             if isinstance(flat, dict) and flat.get("number_of_replicas", flat.get("index.number_of_replicas")) is not None:
                 ix.replicas = int(flat.get("number_of_replicas", flat.get("index.number_of_replicas")))
             ix.settings.update({k.replace("index.", "", 1): str(v).lower() if isinstance(v, bool) else str(v) for k, v in flat.items()

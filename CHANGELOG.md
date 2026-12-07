@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-07
+
+### Added
+- Component templates (`/_component_template`, `composed_of`), recorded on 2.18, 2.19 and 3.10 first
+  (`features_0_4.json`: first run 0 of 1 per version, now 1 of 1); `number_of_shards` from a template or the request
+  is shown as given.
+- pytest fixtures `opensearch` and `opensearch_engine` (`pytest11` entry point).
+- Docs: [recipes](docs/recipes.md), [migrating](docs/migrating.md), [errors](docs/errors.md), [FAQ](docs/faq.md); every
+  recipe runs in the tests; the stale `flat_object` row in limits corrected.
+
 ## [0.3.0] - 2026-12-06
 
 ### Added

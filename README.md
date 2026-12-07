@@ -39,7 +39,7 @@ the documentation: every response in the test suite was recorded from a real Ope
 ## Installation
 
 ```bash
-pip install "opensearch-simulator @ git+https://github.com/phungmanhcuong/opensearch-simulator"
+pip install "opensearch-simulator @ git+https://github.com/phungmanhcuong/opensearch-simulator@v0.4.0"
 ```
 
 Python 3.10+. No dependencies.
@@ -131,6 +131,10 @@ Held-out scenarios (37 scenarios, 238 requests; the engine was frozen before the
 | Guide | What is in it |
 |---|---|
 | [Getting started](docs/getting-started.md) | Install, first use, what to know before relying on it |
+| [Recipes](docs/recipes.md) | pytest fixtures, component templates, bulk errors, aggregations |
+| [Migrating](docs/migrating.md) | From a container or a mocked client |
+| [Errors](docs/errors.md) | Status and error type for each situation |
+| [FAQ](docs/faq.md) | Scores, versions, opensearch-py, what is not simulated |
 | [Reference](docs/reference.md) | Everything that is covered |
 | [How it works](docs/how-it-works.md) | The engine, and how the recordings become tests |
 | [Comparison](docs/comparison.md) | Agreement with real OpenSearch, per scenario file, first run and now |

@@ -3,7 +3,7 @@
 ## Not simulated
 
 Raises `NotSimulated` (HTTP 501): cluster and node APIs other than `_cluster/health`, snapshots, security, ingest
-pipelines, data streams, component templates; scripts in searches (`script` query, `script_fields`, `script_score`,
+pipelines, data streams; scripts in searches (`script` query, `script_fields`, `script_score`,
 script sorts) and Painless beyond the subset in the [reference](reference.md#scripts); suggesters, `rescore`, k-NN,
 `more_like_this`, geo queries, parent / child; decay, random and script functions of `function_score`; field types
 `ip`, `geo_*`, `binary`, `join`, `completion`, `search_as_you_type`, the range types; stemmers, synonyms, language
@@ -53,7 +53,7 @@ What it found:
 | Sorting on a nested field with `nested.filter` | only the matching nested objects count | the filter is ignored |
 | `"dynamic": true` written in a mapping | `GET _mapping` shows `"dynamic": "true"` | not shown |
 | `unsigned_long` in `terms` and `stats` | values as doubles, with `*_as_string` | integers |
-| `flat_object` field type | supported | not simulated |
+| `flat_object` field type | supported | not simulated in 0.3.0; simulated since (searched as keywords) |
 | A `nested` query inside a `nested` query (two levels) | matches | no hits |
 | An unknown index setting in `PUT _settings` | 400 `unknown setting [...]` | accepted |
 | 3.10: `terms` on a `wildcard` field | counts some documents twice (recorded as is) | counts each document once |

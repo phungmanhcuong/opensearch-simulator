@@ -1,0 +1,165 @@
+[
+ {
+  "name": "component_templates",
+  "service": "opensearch",
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/_component_template/${t1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_component_template/${t1}",
+    "status": 200,
+    "response": {
+     "component_templates": [
+      {
+       "name": "${t1}",
+       "component_template": {
+        "template": {
+         "settings": {
+          "index": {
+           "number_of_shards": "2"
+          }
+         },
+         "mappings": {
+          "properties": {
+           "ts": {
+            "type": "date"
+           }
+          }
+         }
+        }
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true,
+     "shards_acknowledged": true,
+     "index": "${i1}"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "mappings": {
+       "properties": {
+        "msg": {
+         "type": "text"
+        },
+        "ts": {
+         "type": "date"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_settings/index.number_of_shards",
+    "status": 200,
+    "response": {
+     "${i1}": {
+      "settings": {
+       "index": {
+        "number_of_shards": "2"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/_component_template/${t1}",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "illegal_argument_exception",
+        "reason": "component templates [${t1}] cannot be removed as they are still in use by index templates [${t1}]"
+       }
+      ],
+      "type": "illegal_argument_exception",
+      "reason": "component templates [${t1}] cannot be removed as they are still in use by index templates [${t1}]"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/_index_template/${t1}",
+    "status": 400,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "invalid_index_template_exception",
+        "reason": "index_template [${t1}] invalid, cause [index template [${t1}] specifies component templates [${t1}-missing] that do not exist]"
+       }
+      ],
+      "type": "invalid_index_template_exception",
+      "reason": "index_template [${t1}] invalid, cause [index template [${t1}] specifies component templates [${t1}-missing] that do not exist]"
+     },
+     "status": 400
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/_index_template/${t1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true
+    }
+   },
+   {
+    "method": "DELETE",
+    "path": "/_component_template/${t1}",
+    "status": 200,
+    "response": {
+     "acknowledged": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/_component_template/${t1}",
+    "status": 404,
+    "response": {
+     "error": {
+      "root_cause": [
+       {
+        "type": "resource_not_found_exception",
+        "reason": "component template matching [${t1}] not found"
+       }
+      ],
+      "type": "resource_not_found_exception",
+      "reason": "component template matching [${t1}] not found"
+     },
+     "status": 404
+    }
+   }
+  ]
+ }
+]

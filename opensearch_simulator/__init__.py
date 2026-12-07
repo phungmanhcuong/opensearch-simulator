@@ -10,5 +10,5 @@ node.
 from .engine import Engine, NotSimulated
 from .server import Simulator
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 __all__ = ["Simulator", "Engine", "NotSimulated"]

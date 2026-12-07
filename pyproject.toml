@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "opensearch-simulator"
-version = "0.3.0"
+version = "0.4.0"
 description = "OpenSearch in memory, with the responses, errors and BM25 scores of a real OpenSearch 2.x node"
 readme = "README.md"
 license = "Apache-2.0"
@@ -15,6 +15,9 @@ keywords = ["opensearch", "elasticsearch", "search", "bm25", "simulator", "emula
 
 [project.optional-dependencies]
 test = ["pytest>=7"]
+
+[project.entry-points.pytest11]
+opensearch_simulator = "opensearch_simulator.pytest_plugin"
 
 [project.urls]
 Repository = "https://github.com/phungmanhcuong/opensearch-simulator"

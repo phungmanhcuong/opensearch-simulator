@@ -83,3 +83,15 @@ script sorts) are not simulated.
 The status code and the JSON error body of a real node (`error.type`, `error.reason`, `root_cause`, and
 `search_phase_execution_exception` around errors a shard raises). What is outside this page raises `NotSimulated`
 in the process and answers HTTP 501 over HTTP.
+
+## Component templates
+
+`PUT`, `GET`, `DELETE /_component_template/<name>`, and `composed_of` in `/_index_template`: a new index gets the
+component templates' mappings, settings and aliases in order, then the index template's own (recorded on 2.18, 2.19,
+3.10). A component template in use cannot be deleted; an index template naming a missing one is refused.
+`number_of_shards` is kept and shown; searches still run on one shard.
+
+## pytest fixtures
+
+`opensearch` (a `Simulator` served over HTTP, stopped after the test) and `opensearch_engine` (an `Engine`), from the
+`pytest11` entry point. More in [recipes](recipes.md) and [errors](errors.md).

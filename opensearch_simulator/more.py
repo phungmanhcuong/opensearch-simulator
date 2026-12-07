@@ -735,6 +735,7 @@ class More:
         """BM25 of a phrase whose last word stands for every indexed term it begins (Lucene's MultiPhraseQuery: the
         document frequencies of those terms add up for that position)."""
         import math as _math
+
         from .engine import GAP, K1, B, float32, norm_length
         expansions = sorted({tok for d in ix.docs.values() for v in d["fields"].get(field) or [] for tok in v
                              if isinstance(tok, str) and tok != GAP and tok.startswith(last)})[:50]
