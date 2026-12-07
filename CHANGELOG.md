@@ -12,6 +12,9 @@ All notable changes to this project are documented here. The format is based on
 - Component templates (`/_component_template`, `composed_of`), recorded on 2.18, 2.19 and 3.10 first
   (`features_0_4.json`: first run 0 of 1 per version, now 1 of 1); `number_of_shards` from a template or the request
   is shown as given.
+- Fixed after the Gemini review of the diff (checked in the code): a histogram interval of 0 or less is refused (it
+  looped); component template settings keep nested values and lowercase booleans; object fields from several
+  component templates merge their sub-properties; a bad `number_of_shards` or `max_result_window` is a 400, not a 500.
 - pytest fixtures `opensearch` and `opensearch_engine` (`pytest11` entry point).
 - Docs: [recipes](docs/recipes.md), [migrating](docs/migrating.md), [errors](docs/errors.md), [FAQ](docs/faq.md); every
   recipe runs in the tests; the stale `flat_object` row in limits corrected.

@@ -902,11 +902,19 @@ class Engine(More):
         for part in [self.components.get(c, {}).get("template") or {} for c in (best or {}).get("composed_of") or []] \
                 + [(best or {}).get("template") or {}]:      # component templates in order, then the template's own
             for key, value in copy.deepcopy(part).items():
-                if key == "mappings":
+                if key == "mappings" and isinstance(value, dict):
                     m = merged.setdefault("mappings", {})
-                    m.setdefault("properties", {}).update(value.get("properties") or {})
+
+                    def deep(into: dict, add: dict):              # object fields merge their sub-properties
+                        for f, spec in add.items():
+                            if isinstance(spec, dict) and isinstance(into.get(f), dict) and "properties" in spec \
+                                    and "properties" in into[f]:
+                                deep(into[f]["properties"], spec["properties"])
+                            else:
+                                into[f] = spec
+                    deep(m.setdefault("properties", {}), value.get("properties") or {})
                     m.update({k: v for k, v in value.items() if k != "properties"})
-                elif key == "settings":
+                elif key == "settings" and isinstance(value, dict):
                     idx = merged.setdefault("settings", {}).setdefault("index", {})
                     idx.update(value.get("index", value))
                 elif key == "aliases":
@@ -933,9 +941,16 @@ class Engine(More):
             if method in ("PUT", "POST") and name:
                 tpl = copy.deepcopy(body or {})
                 settings = (tpl.get("template") or {}).get("settings")
-                if settings is not None:
-                    flat = settings.get("index", {k.replace("index.", "", 1): v for k, v in settings.items()})
-                    tpl["template"]["settings"] = {"index": {k: str(v) for k, v in flat.items()}}
+                if isinstance(settings, dict):
+                    def text(v):
+                        if isinstance(v, dict):
+                            return {k: text(x) for k, x in v.items()}
+                        if isinstance(v, list):
+                            return [text(x) for x in v]
+                        return str(v).lower() if isinstance(v, bool) else str(v)
+                    flat = {k.replace("index.", "", 1): v for k, v in settings.items() if k != "index"}
+                    flat.update(settings.get("index") or {})
+                    tpl["template"]["settings"] = {"index": text(flat)}
                 self.components[name] = tpl
                 return 200, {"acknowledged": True}
             if method in ("GET", "HEAD"):
@@ -1371,6 +1386,8 @@ class Engine(More):
                     hint = "did you mean [index.remote_store.enabled]?" if self.major < (2, 19) else \
                         "did you mean any of [index.knn.derived_source.enabled, index.remote_store.enabled]?"
                     raise bad(f"unknown setting [index.derived_source.enabled] {hint}")
+                if given.get("max_result_window") is not None and not str(given["max_result_window"]).lstrip("-").isdigit():
+                    raise bad(f"Failed to parse value [{given['max_result_window']}] for setting [index.max_result_window]")
                 if given.get("max_result_window") is not None and int(given["max_result_window"]) < 1:
                     raise bad(f"Failed to parse value [{given['max_result_window']}] for setting "
                               "[index.max_result_window] must be >= 1")
@@ -1596,6 +1613,11 @@ class Engine(More):
         ix.major = self.major
         ix.source_spec = mappings.get("_source") if isinstance(mappings.get("_source"), dict) else None
         ix.analysis = defs
+        for source in (template.get("settings") or {}, body.get("settings") or {}):
+            flat = source.get("index", source) if isinstance(source, dict) else {}
+            shards = flat.get("number_of_shards", flat.get("index.number_of_shards")) if isinstance(flat, dict) else None
+            if shards is not None and (not str(shards).isdigit() or int(shards) < 1):
+                raise bad(f"Failed to parse value [{shards}] for setting [index.number_of_shards] must be >= 1")
         self.indexes[name] = ix
         for source in (template.get("settings") or {}, body.get("settings") or {}):
             flat = source.get("index", source) if isinstance(source, dict) else {}
@@ -2898,6 +2920,8 @@ class Engine(More):
                 out[name] = {"buckets": rows}
             elif kind == "histogram":
                 step, shift = float(opt["interval"]), float(opt.get("offset") or 0)
+                if not step > 0:                   # documented: the interval must be positive (a loop otherwise)
+                    raise bad(f"[interval] must be >0 for histogram aggregation [{name}]")
                 place = lambda v: round(math.floor((float(v) - shift) / step) * step + shift, 10)   # noqa: E731
                 groups = {}
                 for i, v in pairs:
