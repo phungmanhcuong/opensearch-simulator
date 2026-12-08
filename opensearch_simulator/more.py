@@ -171,7 +171,13 @@ def parse_query_string(text: str, simple: bool = False):
         return parts[0] if len(parts) == 1 else ("list" if not explicit else "or", parts)
 
     if simple:
-        text = re.sub(r"\s*\|\s*", " | ", text)
+        pieces = text.split("|")                       # spaces around each "|" become exactly one on each side
+        for i in range(len(pieces)):
+            if i:
+                pieces[i] = pieces[i].lstrip()
+            if i < len(pieces) - 1:
+                pieces[i] = pieces[i].rstrip()
+        text = " | ".join(pieces)
         tokens = re.findall(r'"[^"]*"|\(|\)|\||[^\s()"|]+', text)
     elif text.count('"') % 2:
         raise ValueError("quote")
@@ -502,8 +508,8 @@ class More:
                 except KeyError:
                     raise Failure(400, "illegal_argument_exception", "No enum constant org.opensearch.common.lucene.search."
                                   f"function.FieldValueFactorFunction.Modifier.{how.upper()}") from None
-                if out < 0 or out != out:
-                    shown = "-Infinity" if out == float("-inf") else "NaN" if out != out else repr(out)
+                if out < 0 or math.isnan(out):
+                    shown = "-Infinity" if out == float("-inf") else "NaN" if math.isnan(out) else repr(out)
                     hint = f"; consider using {how}1p or {how}2p instead of {how} to avoid negative scores" \
                         if how in ("ln", "log") else ""
                     raise Failure(400, "illegal_argument_exception", "field value function must not produce negative scores, "
@@ -1341,13 +1347,12 @@ class More:
                 depth += {"(": 1, ")": -1}.get(text[at], 0)
                 at += 1
             _, rest = braces(text[at:].lstrip())
-            while rest.lstrip().startswith("else"):
+            if rest.lstrip().startswith("else"):
                 tail = rest.lstrip()[4:].lstrip()
                 if re.match(r"if\s*\(", tail):
                     _, rest = chain(tail)
-                    break
-                _, rest = braces(tail)
-                break
+                else:
+                    _, rest = braces(tail)
             return text[:len(text) - len(rest)], rest
 
         def braces(text: str) -> tuple:

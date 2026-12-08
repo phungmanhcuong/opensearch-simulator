@@ -9,6 +9,7 @@ import copy
 import datetime
 import fnmatch
 import json
+import functools
 import math
 import os
 import re
@@ -2104,7 +2105,7 @@ class Engine(More):
             return {i: 1.0 for i in ix.docs}
         if not isinstance(q, dict) or len(q) != 1:
             raise parsing("[_na] query malformed, must start with start_object" if not isinstance(q, dict)
-                          else f"[{list(q)[0]}] malformed query, expected [END_OBJECT] but found [FIELD_NAME]")
+                          else f"[{next(iter(q))}] malformed query, expected [END_OBJECT] but found [FIELD_NAME]")
         (name, spec), = q.items()
         if name in ("term", "terms", "prefix", "wildcard", "fuzzy", "regexp", "match", "match_phrase", "range",
                     "match_phrase_prefix", "match_bool_prefix") and isinstance(spec, dict):
@@ -2898,7 +2899,7 @@ class Engine(More):
                           in_search=True)
             if kind == "range" and not opt.get("ranges"):
                 raise bad(f"No [ranges] specified for the [{name}] aggregation", in_search=True)
-            numbers = [float(v) if not isinstance(v, bool) else float(v) for _, v in pairs if not isinstance(v, str)]
+            numbers = [float(v) for _, v in pairs if not isinstance(v, str)]
             if kind == "value_count":
                 out[name] = {"value": len(pairs)}
             elif kind == "cardinality":
@@ -3011,6 +3012,7 @@ class Engine(More):
         return dt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{int(ms) % 1000:03d}Z"
 
 
+@functools.total_ordering
 class _Reverse:
     """Wraps a string so that sorting ascending gives descending order."""
 
