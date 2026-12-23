@@ -10,7 +10,6 @@
   {
    "file": "base.json",
    "label": "Base set (hand-written; the engine was built on it)",
-   "held_out": false,
    "scenarios": 11,
    "steps": 108,
    "agree": 11,
@@ -25,12 +24,11 @@
   {
    "file": "features_0_2.json",
    "label": "0.2.0 features (hand-written; first run = before the features existed)",
-   "held_out": false,
    "scenarios": 11,
    "steps": 296,
-   "agree": 9,
-   "outcome": 0.993,
-   "values": 0.99,
+   "agree": 11,
+   "outcome": 1.0,
+   "values": 1.0,
    "first": {
     "agree": 3,
     "outcome": 0.993,
@@ -40,12 +38,11 @@
   {
    "file": "gemini_r1a.json",
    "label": "Round 1a (written by Gemini)",
-   "held_out": false,
    "scenarios": 40,
    "steps": 255,
-   "agree": 39,
+   "agree": 40,
    "outcome": 1.0,
-   "values": 0.996,
+   "values": 1.0,
    "first": {
     "agree": 12,
     "outcome": 1.0,
@@ -55,12 +52,11 @@
   {
    "file": "gemini_r1b.json",
    "label": "Round 1b (written by Gemini)",
-   "held_out": false,
    "scenarios": 39,
    "steps": 230,
-   "agree": 37,
+   "agree": 39,
    "outcome": 1.0,
-   "values": 0.991,
+   "values": 1.0,
    "first": {
     "agree": 22,
     "outcome": 0.987,
@@ -70,12 +66,11 @@
   {
    "file": "gemini_r2a.json",
    "label": "0.2.0 round a (written by Gemini)",
-   "held_out": false,
    "scenarios": 39,
    "steps": 346,
-   "agree": 36,
+   "agree": 39,
    "outcome": 1.0,
-   "values": 0.991,
+   "values": 1.0,
    "first": {
     "agree": 30,
     "outcome": 1.0,
@@ -85,12 +80,11 @@
   {
    "file": "gemini_r2b.json",
    "label": "0.2.0 round b (written by Gemini)",
-   "held_out": false,
    "scenarios": 40,
    "steps": 205,
-   "agree": 35,
+   "agree": 39,
    "outcome": 1.0,
-   "values": 0.976,
+   "values": 0.995,
    "first": {
     "agree": 22,
     "outcome": 1.0,
@@ -100,12 +94,11 @@
   {
    "file": "holdout_a.json",
    "label": "Held-out of 0.1.0 (first run = its one held-out score; corrected for 0.2.0)",
-   "held_out": false,
    "scenarios": 40,
    "steps": 261,
-   "agree": 37,
-   "outcome": 0.996,
-   "values": 0.977,
+   "agree": 40,
+   "outcome": 1.0,
+   "values": 1.0,
    "first": {
     "agree": 19,
     "outcome": 0.996,
@@ -115,12 +108,11 @@
   {
    "file": "holdout_b.json",
    "label": "Held-out for 0.2.0 (written by Gemini, scored once)",
-   "held_out": false,
    "scenarios": 40,
    "steps": 283,
-   "agree": 36,
-   "outcome": 1.0,
-   "values": 0.982,
+   "agree": 38,
+   "outcome": 0.996,
+   "values": 0.989,
    "first": {
     "agree": 21,
     "outcome": 1.0,
@@ -130,7 +122,6 @@
   {
    "file": "more_0_2.json",
    "label": "0.2.0 more features (hand-written; first run = before they existed)",
-   "held_out": false,
    "scenarios": 4,
    "steps": 134,
    "agree": 4,
@@ -145,11 +136,10 @@
   {
    "file": "p4_os_r1a.json",
    "label": "0.3.0 version round 1a: scoring and aggregations across versions (Gemini)",
-   "held_out": false,
    "scenarios": 39,
    "steps": 201,
    "agree": 37,
-   "outcome": 1.0,
+   "outcome": 0.99,
    "values": 0.985,
    "first": {
     "agree": 21,
@@ -160,7 +150,6 @@
   {
    "file": "p4_os_r1b.json",
    "label": "0.3.0 version round 1b: mappings, settings and errors across versions (Gemini)",
-   "held_out": false,
    "scenarios": 36,
    "steps": 180,
    "agree": 36,
@@ -175,12 +164,11 @@
   {
    "file": "p4_os_r2a.json",
    "label": "0.3.0 version round 2a: writes and index management across versions (Gemini)",
-   "held_out": false,
    "scenarios": 38,
    "steps": 291,
-   "agree": 34,
-   "outcome": 0.9790000000000001,
-   "values": 0.9590000000000001,
+   "agree": 35,
+   "outcome": 0.99,
+   "values": 0.979,
    "first": {
     "agree": 16,
     "outcome": 0.938,
@@ -189,13 +177,85 @@
   },
   {
    "file": "p4_os_h1.json",
-   "label": "0.3.0 held-out (Gemini; scored once, engine frozen at ee04014)",
-   "held_out": true,
+   "label": "0.3.0 file (Gemini; first run with the engine frozen at ee04014)",
    "scenarios": 37,
    "steps": 238,
-   "agree": 25,
-   "outcome": 0.987,
-   "values": 0.9159999999999999
+   "agree": 35,
+   "outcome": 1.0,
+   "values": 0.983,
+   "first": {
+    "agree": 25,
+    "outcome": 0.987,
+    "values": 0.916
+   },
+   "unseen": true
+  },
+  {
+   "file": "holdout_r5.json",
+   "label": "0.4.0 file (Gemini; first run on the frozen 0.4.0)",
+   "first": {
+    "agree": 13,
+    "outcome": 0.889,
+    "values": 0.76
+   },
+   "unseen": true,
+   "scenarios": 27,
+   "steps": 217,
+   "agree": 26,
+   "outcome": 1.0,
+   "values": 0.995
+  },
+  {
+   "file": "limits_0_5.json",
+   "label": "0.5.0: every entry of the limits page, as requests (first run = 0.4.1)",
+   "first": {
+    "agree": 13,
+    "outcome": 0.821,
+    "values": 0.663
+   },
+   "scenarios": 44,
+   "steps": 184,
+   "agree": 37,
+   "outcome": 0.957,
+   "values": 0.935
+  },
+  {
+   "file": "everyday_0_5.json",
+   "label": "0.5.0: options that everyday requests use (first run = 0.4.1)",
+   "first": {
+    "agree": 6,
+    "outcome": 0.871,
+    "values": 0.562
+   },
+   "scenarios": 42,
+   "steps": 210,
+   "agree": 34,
+   "outcome": 0.957,
+   "values": 0.938
+  },
+  {
+   "file": "second_0_5.json",
+   "label": "0.5.0 second file (hand-written after the code, same features; first run on code that had not seen it)",
+   "first": {
+    "agree": 15,
+    "outcome": 0.964,
+    "values": 0.928
+   },
+   "unseen": true,
+   "scenarios": 24,
+   "steps": 167,
+   "agree": 24,
+   "outcome": 1.0,
+   "values": 1.0
+  },
+  {
+   "file": "features_0_4.json",
+   "label": "0.4.0 features (hand-written; first run = before they existed)",
+   "scenarios": 1,
+   "steps": 11,
+   "agree": 1,
+   "outcome": 1.0,
+   "values": 1.0
   }
  ]
 }

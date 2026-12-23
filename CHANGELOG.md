@@ -6,6 +6,34 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
+### Added
+- Fields: `ip` (addresses, networks, `ip_range`), date `format` and `time_zone`, `dynamic_templates`, `ignore_malformed`,
+  `store`, `_source` includes and excludes, `_routing.required`, `date_detection`, `numeric_detection`.
+- Analysis: the `english` analyzer, English stemmers, synonyms of single words, character filters.
+- Search: `rescore`, `script_fields`, `script` and `script_score` queries, `_script` sorts (one Painless expression),
+  `boosting`, decay functions, sort `mode` and `nested.filter`, `matched_queries`, `stored_fields`.
+- The `unified` highlighter: passages by sentence instead of the whole text, phrases marked as phrases.
+- Aggregations: `ip_range`, `weighted_avg`, `cumulative_sum`, `derivative`, `bucket_script`, `bucket_selector`,
+  `composite` over dates and numbers, `include` / `exclude`, `hard_bounds`, `keyed`, `gap_policy`.
+
+### Changed
+- An option, mapping parameter or setting that is not simulated raises `NotSimulated`. Before, many were ignored and the
+  search answered as if they were not there.
+
+### Fixed
+- Scores of prefixes, fuzzy terms, n-grams, phrases with several tokens at a position, and fields without norms are those of
+  a real node.
+- `match` with `operator: and` and `minimum_should_match` finds nothing, as on a node; `ignore_above` counts as Java does
+  (an emoji is two); `strict` refuses unknown fields that are `null`; a nested query two levels deep finds its documents;
+  `min_score` applies to aggregations; `_mget` checks `version`; `_msearch` heads take `ignore_unavailable`.
+- An index without the sort field reports failed shards; too many buckets are a 503; a component template that no longer
+  merges is refused.
+- `top_hits` inside a `nested` aggregation gave wrong hits: it is refused.
+- `/_search/template` was answered like `_search`: it is refused.
+- `docs/limits.md` listed gaps that were already closed; every entry was run again on OpenSearch 2.18, 2.19 and 3.10.
+
 ## [0.4.1] - 2026-12-07
 
 ### Fixed

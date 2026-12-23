@@ -12,6 +12,8 @@ import re
 import time
 from typing import Optional
 
+from . import analysis, expressions, highlighting
+from . import values as fv
 from .errors import Failure, NotSimulated
 
 WORD = re.compile(r"\w+(?:['’.]\w+)*")
@@ -41,23 +43,36 @@ def edit_distance(a: str, b: str, limit: int, transpositions: bool = True, prefi
 
 def fuzziness(value, term: str) -> int:
     if value is None or str(value).upper().startswith("AUTO"):
-        return 0 if len(term) < 3 else 1 if len(term) < 6 else 2
+        low, high = (int(x) for x in str(value)[5:].split(",")) if ":" in str(value) else (3, 6)
+        return 0 if len(term) < low else 1 if len(term) < high else 2
     return int(float(value))
 
 
 # ---------------------------------------------------------------------------------------------- query_string
 def parse_query_string(text: str, simple: bool = False):
     """A tree of ("and" | "or", [nodes]), ("not", node), ("term", field, text), ("phrase", field, text),
-    ("prefix", field, text), ("range", field, {bounds}), ("exists", field)."""
-    tokens = re.findall(r'[\w.*]+:[\[{][^\]}]*[\]}]|"[^"]*"|\(|\)|[\[{][^\]}]*[\]}]|&&|\|\||[^\s()"]+', text)   # [a TO b} mixes
+    ("prefix", field, text), ("range", field, {bounds}), ("exists", field), ("fuzzy", field, text, distance),
+    ("regexp", field, text), ("boost", node, factor)."""
+    tokens = re.findall(r'(?:[\w.]+:)?/(?:[^/\\]|\\.)*/(?=[\s)]|$)|"[^"]*"(?:~\d+)?(?:\^[\d.]+)?|[\w.*]+:[\[{][^\]}]*[\]}]|"[^"]*"|\(|\)|[\[{][^\]}]*[\]}]|&&|\|\||(?:\\.|[^\s()"\\])+', text)   # [a TO b} mixes
     at = 0
 
     def peek():
         return tokens[at] if at < len(tokens) else None
 
     def leaf(tok: str, field: Optional[str]):
+        boost = None if simple else re.fullmatch(r"(.+?)\^(\d+(?:\.\d+)?)", tok, re.S)
+        if boost:
+            return ("boost", leaf(boost.group(1), field), float(boost.group(2)))
         if tok.startswith('"'):
-            return ("phrase", field, tok.strip('"'))
+            slop = re.fullmatch(r'"(.*)"~(\d+)', tok, re.S)
+            return ("phrase", field, slop.group(1), int(slop.group(2))) if slop else ("phrase", field, tok.strip('"'))
+        if not simple and len(tok) > 1 and tok[0] == tok[-1] == "/":
+            return ("regexp", field, tok[1:-1])
+        fuzzy = re.fullmatch(r"(.+?)~(\d*)", tok)
+        if fuzzy and "\\" not in tok:
+            return ("fuzzy", field, fuzzy.group(1), fuzzy.group(2) or "AUTO")
+        if "\\" in tok and not simple:
+            return ("term", field, re.sub(r"\\(.)", r"\1", tok))
         if tok[:1] in "[{" and " TO " in tok:
             lo, hi = tok[1:-1].split(" TO ")
             bounds = {}
@@ -97,6 +112,9 @@ def parse_query_string(text: str, simple: bool = False):
                     return node
                 raise ValueError("paren")
             at += 1
+            if not simple and re.fullmatch(r"\^\d+(\.\d+)?", peek() or ""):
+                at += 1
+                return ("boost", node, float(tokens[at - 1][1:]))
             return node
         if tok in (")", "AND", "OR", "&&", "||") and not simple:
             raise ValueError(tok)
@@ -178,7 +196,7 @@ def parse_query_string(text: str, simple: bool = False):
             if i < len(pieces) - 1:
                 pieces[i] = pieces[i].rstrip()
         text = " | ".join(pieces)
-        tokens = re.findall(r'"[^"]*"|\(|\)|\||[^\s()"|]+', text)
+        tokens = re.findall(r'"[^"]*"(?:~\d+)?|\(|\)|\||[^\s()"|]+', text)
     elif text.count('"') % 2:
         raise ValueError("quote")
     node = expression()
@@ -371,8 +389,10 @@ class More:
                 {"must": must, "should": should, "not": nots}[occur].append(built)
             return {"bool": {"must": must, "should": should, "must_not": nots,
                              "minimum_should_match": 0 if must or not should else 1}}
+        if kind == "boost":
+            return {"bool": {"must": [self._qs_node(ix, node[1], fields, operator)], "boost": node[2]}}
         if kind == "neg":
-            return {"bool": {"must_not": [self._qs_node(ix, node[1], fields, operator)]}}
+            return {"bool": {"should": [{"match_all": {}}], "must_not": [self._qs_node(ix, node[1], fields, operator)]}}
         if kind in ("and", "or", "list"):
             joined = "and" if kind == "and" or (kind == "list" and operator == "and") else "or"
             parts = [self._qs_node(ix, n, fields, operator) for n in node[1]]
@@ -392,7 +412,10 @@ class More:
         if kind == "exists":
             return {"exists": {"field": node[1]}}
         targets = [node[1]] if node[1] else fields
-        clauses = []
+        if node[1] and "*" in node[1]:
+            targets = [f for f in ix.paths() if fnmatch.fnmatchcase(f, node[1])]
+        clauses, how = [], getattr(self, "_qs", {})
+        soft = {"lenient": True} if how.get("lenient") or not node[1] else {}
         for f in targets:
             spec = ix.field(f)
             if spec is None:
@@ -403,7 +426,12 @@ class More:
             if kind == "range":
                 clauses.append({"range": {f: dict(node[2])}})
             elif kind == "phrase":
-                clauses.append({"match_phrase": {f: node[2]}} if ftype == "text" else {"term": {f: node[2]}})
+                slop = node[3] if len(node) > 3 else how.get("slop", 0)
+                clauses.append({"match_phrase": {f: {"query": node[2], "slop": slop}}} if ftype == "text" else {"term": {f: node[2]}})
+            elif kind == "fuzzy":
+                clauses.append({"fuzzy": {f: {"value": node[2].lower() if ftype == "text" else node[2], "fuzziness": node[3]}}})
+            elif kind == "regexp":
+                clauses.append({"regexp": {f: node[2]}})
             elif kind == "prefix":
                 clauses.append({"prefix": {f: node[2].lower() if ftype == "text" else node[2]}})
             elif kind == "wildcard":
@@ -412,13 +440,15 @@ class More:
                 if ftype in ("text", "keyword"):
                     clauses.append({"match": {f: {"query": node[2], "operator": operator}}})
             elif ftype in ("text", "keyword"):
-                clauses.append({"match": {f: node[2]}})
+                clauses.append({"match": {f: {"query": node[2], **soft}}})
             elif ftype == "boolean":
                 if node[2] in ("true", "false"):
                     clauses.append({"term": {f: node[2] == "true"}})
             else:
                 try:
-                    if ftype == "date":
+                    if ftype == "ip":
+                        fv.network(node[2])
+                    elif ftype == "date":
                         if not re.match(r"\d{4}(-\d{2}){0,2}", node[2]) and not node[1]:
                             continue
                     else:
@@ -427,9 +457,13 @@ class More:
                 except ValueError:
                     if node[1]:
                         raise Failure(400, "query_shard_exception", f"Failed to parse query [{node[2]}]", in_search=True) from None
+            factor = how.get("boosts", {}).get(f, 1.0) if not node[1] else 1.0
+            if factor != 1.0 and clauses:
+                clauses[-1] = {"bool": {"must": [clauses[-1]], "boost": factor}}
         if not clauses:
             return {"match_none": {}}
-        return clauses[0] if len(clauses) == 1 else {"dis_max": {"queries": clauses}}
+        tie = {"tie_breaker": how["tie"]} if how.get("tie") is not None else {}
+        return clauses[0] if len(clauses) == 1 else {"dis_max": {"queries": clauses, **tie}}
 
     def _function_score(self, ix, spec: dict) -> dict:
         """function_score with weight, field_value_factor and filters; decay, random and script functions are refused."""
@@ -451,7 +485,7 @@ class More:
             functions = [{k: spec[k] for k in single}] if single else []
         for f in functions:
             for k in f:
-                if k in ("random_score", "script_score", "gauss", "exp", "linear"):
+                if k not in ("filter", "weight", "field_value_factor", "script_score", "gauss", "exp", "linear"):
                     raise NotSimulated(f"function_score function [{k}] is not simulated")
             factor = f.get("field_value_factor")
             if factor is not None:
@@ -477,8 +511,19 @@ class More:
         score_mode = str(spec.get("score_mode", "multiply")).lower()
         boost_mode = str(spec.get("boost_mode", "multiply")).lower()
 
-        def value(f: dict, doc: dict) -> float:
+        def value(f: dict, doc: dict, key: str, score: float) -> float:
             out = 1.0
+            for shape in ("gauss", "exp", "linear"):
+                if shape in f:
+                    return self._decay(ix, shape, f[shape], doc)
+            if "script_score" in f:
+                script, params = self._script_parts(f["script_score"].get("script") or {})
+                out = float(self._evaluate(ix, key, script, params, score))
+                if out < 0 or math.isnan(out):
+                    raise Failure(400, "illegal_argument_exception", "script_score script returned an invalid score "
+                                  f"[{fv.java_double(out) if not math.isnan(out) else 'NaN'}] for doc [{list(ix.docs).index(key)}]. "
+                                  "Must be a non-negative score!", in_search=True)
+                return out
             factor = f.get("field_value_factor")
             if factor is not None:
                 found = [v for v in doc["fields"].get(factor["field"]) or [] if isinstance(v, (int, float))]
@@ -520,7 +565,7 @@ class More:
         out = {}
         for i, score in base.items():
             doc = ix.docs[i]
-            got = [(value(f, doc), float(f.get("weight", 1.0))) for f, allowed in zip(functions, filters)
+            got = [(value(f, doc, i, score), float(f.get("weight", 1.0))) for f, allowed in zip(functions, filters)
                    if allowed is None or i in allowed]
             if not got:
                 factor = 1.0
@@ -539,8 +584,64 @@ class More:
                 out[i] = float32(total)
         return out
 
+    def _decay(self, ix, shape: str, spec: dict, doc: dict) -> float:
+        """gauss, exp and linear: 1 at the origin, decay at the distance scale."""
+        from .engine import FLOATS, INTS, date_math
+        fields = [k for k in spec if k != "multi_value_mode"]
+        if len(fields) != 1 or spec.get("multi_value_mode", "min") != "min":
+            raise NotSimulated("decay functions with these options are not simulated")
+        field, opt = fields[0], spec[fields[0]]
+        kind = (ix.field(field) or {}).get("type")
+        if kind not in INTS and kind not in FLOATS and kind != "date":
+            raise NotSimulated(f"a decay function on field [{field}] is not simulated")
+
+        def span(x) -> float:
+            if kind != "date":
+                return float(x)
+            m = re.fullmatch(r"(\d+)(ms|s|m|h|d)", str(x))
+            if not m:
+                raise NotSimulated(f"decay scale [{x}] is not simulated")
+            return int(m.group(1)) * {"ms": 1, "s": 1000, "m": 60000, "h": 3600000, "d": 86400000}[m.group(2)]
+        if "origin" not in opt and kind != "date" or "scale" not in opt:
+            raise NotSimulated("a decay function without origin or scale is not simulated")
+        origin = date_math(opt.get("origin", "now")) if kind == "date" else float(opt["origin"])
+        scale, offset, decay = span(opt["scale"]), span(opt.get("offset", 0) if kind != "date" else opt.get("offset", "0ms")), \
+            float(opt.get("decay", 0.5))
+        found = [v for v in doc["fields"].get(field) or []]
+        if not found:
+            return 1.0
+        far = min(max(0.0, abs(v - origin) - offset) for v in found)
+        if shape == "gauss":
+            return math.exp(far * far * math.log(decay) / (scale * scale))
+        if shape == "exp":
+            return math.exp(far * math.log(decay) / scale)
+        width = scale / (1.0 - decay)
+        return max((width - far) / width, 0.0)
+
     def _query_more(self, ix, name: str, spec) -> Optional[dict]:
-        from .engine import Failure, bad, float32, parsing
+        from .engine import GAP, Failure, bad, float32, parsing
+        if name == "boosting":
+            good, less = self._query(ix, spec.get("positive")), self._query(ix, spec.get("negative"))
+            weight, boost = float(spec["negative_boost"]), float(spec.get("boost", 1.0))
+            return {i: float32((float32(s * weight) if i in less else s) * boost) for i, s in good.items()}
+        if name in ("script", "script_score"):
+            if name == "script_score" and isinstance(spec.get("script"), str):
+                raise Failure(400, "x_content_parse_exception", "[1:1] [script_score] script doesn't support values of type: "
+                                                                "VALUE_STRING")
+            script, params = self._script_parts(spec.get("script") or {})
+            boost = float(spec.get("boost", 1.0))
+            if name == "script":
+                return {i: float32(boost) for i in ix.docs if self._evaluate(ix, i, script, params)}
+            out = {}
+            for i, s in self._query(ix, spec.get("query")).items():
+                got = float(self._evaluate(ix, i, script, params, s))
+                if got < 0 or math.isnan(got):
+                    raise Failure(400, "illegal_argument_exception", "script_score script returned an invalid score "
+                                  f"[{fv.java_double(got) if not math.isnan(got) else 'NaN'}] for doc [{list(ix.docs).index(i)}]. "
+                                  "Must be a non-negative score!", in_search=True)
+                if spec.get("min_score") is None or got * boost >= spec["min_score"]:
+                    out[i] = float32(got * boost)
+            return out
         if name == "function_score":
             return self._function_score(ix, spec)
         if name in ("query_string", "simple_query_string"):
@@ -554,7 +655,20 @@ class More:
                     return {}
                 raise Failure(400, "query_shard_exception", f"Failed to parse query [{text}]", in_search=True) from None
             operator = str(spec.get("default_operator", "or")).lower()
-            return self._query(ix, self._qs_node(ix, tree, self._default_fields(ix, spec), operator))
+            self._qs = {"slop": int(spec.get("phrase_slop", 0)), "lenient": spec.get("lenient"), "tie": spec.get("tie_breaker"),
+                        "boosts": {n.partition("^")[0]: float(n.partition("^")[2]) for n in spec.get("fields") or [] if "^" in n}}
+            built = self._qs_node(ix, tree, self._default_fields(ix, spec), operator)
+            least = spec.get("minimum_should_match")
+            if least is not None:
+                if list(built) == ["match"]:
+                    (f, value), = built["match"].items()
+                    built = {"match": {f: {**value, "minimum_should_match": least}}}
+                elif list(built) == ["bool"] and built["bool"].get("should"):
+                    built["bool"]["minimum_should_match"] = least
+                elif list(built) == ["dis_max"]:
+                    raise NotSimulated(f"minimum_should_match of {name} over several fields is not simulated")
+            found, boost = self._query(ix, built), float(spec.get("boost", 1.0))
+            return {i: float32(s * boost) for i, s in found.items()} if boost != 1.0 else found
         if name == "dis_max":
             parts = [self._query(ix, q) for q in spec.get("queries") or []]
             tie = float(spec.get("tie_breaker", 0.0))
@@ -567,8 +681,10 @@ class More:
         if name in ("match_phrase_prefix", "match_bool_prefix"):
             field, value = self._one_field(name, spec)
             options = value if isinstance(value, dict) else {"query": value}
-            words = [w for w in ix.terms(ix.field(field) or {}, str(options.get("query", "")), True, options.get("analyzer"))
-                     if w != "\x00"]
+            words = ix.terms(ix.field(field) or {}, str(options.get("query", "")), True, options.get("analyzer"))
+            if getattr(words, "at", None):
+                raise NotSimulated(f"{name} with several tokens at one position is not simulated")
+            words = [w for w in words if w != GAP]
             kind = (ix.field(field) or {}).get("type")
             if name == "match_phrase_prefix" and kind is not None and kind != "text":
                 why = f"Can only use phrase prefix queries on text fields - not on [{field}] which is of type [{kind}]"
@@ -581,26 +697,14 @@ class More:
             need = len(words) if str(options.get("operator", "or")).lower() == "and" else \
                 self._minimum(options.get("minimum_should_match"), len(words), 1)
             out = {}
+            if name == "match_phrase_prefix":
+                return self._phrase_prefix_scores(ix, field, head, last, float(options.get("boost", 1.0)),
+                                                  int(options.get("max_expansions", 50)), slop)
             for i, d in ix.docs.items():
                 for v in d["fields"].get(field) or []:
-                    if name == "match_bool_prefix":
-                        found = sum(1 for w in head if w in v) + (1 if any(t.startswith(last) for t in v) else 0)
-                        if found >= need:
-                            out[i] = 1.0
-                        continue
-                    for p in range(len(v)):
-                        at, moved, ok = p, 0, True
-                        for n, w in enumerate(head + [last]):
-                            spots = [q for q in range(at, len(v))
-                                     if (v[q].startswith(last) if n == len(head) else v[q] == w)]
-                            if not spots or (n == 0 and spots[0] != p):
-                                ok = False
-                                break
-                            moved += spots[0] - at
-                            at = spots[0] + 1
-                        if ok and moved <= slop:
-                            out[i] = 1.0
-                            break
+                    found = sum(1 for w in head if w in v) + (1 if any(t.startswith(last) for t in v) else 0)
+                    if found >= need:
+                        out[i] = 1.0
             if name == "match_bool_prefix" and out:     # a bool of the whole words (BM25) and the prefix (constant)
                 boost = float(options.get("boost", 1.0))
                 per = [self._term_score(ix, field, w, True, boost) for w in head]
@@ -612,22 +716,11 @@ class More:
                         total += boost
                     scored[i] = float32(total)
                 return scored
-            if name == "match_phrase_prefix" and out and not slop:
-                return self._phrase_prefix_scores(ix, field, head, last, list(out), float(options.get("boost", 1.0)))
             return out
         if name == "fuzzy":
             field, value = self._one_field(name, spec)
             options = value if isinstance(value, dict) else {"value": value}
-            term = str(options.get("value"))
-            limit = fuzziness(options.get("fuzziness"), term)
-            out = {}
-            for i, d in ix.docs.items():
-                for v in d["fields"].get(field) or []:
-                    if any(edit_distance(term, t, limit, options.get("transpositions", True) is not False,
-                                         int(options.get("prefix_length", 0))) <= limit
-                           for t in (v if isinstance(v, list) else [str(v)])):
-                        out[i] = float32(options.get("boost", 1.0))
-            return out
+            return self._fuzzy(ix, field, str(options.get("value")), options, float(options.get("boost", 1.0)))
         if name == "regexp":
             field, value = self._one_field(name, spec)
             options = value if isinstance(value, dict) else {"value": value}
@@ -677,12 +770,12 @@ class More:
             fold = {"avg": lambda x: sum(x) / len(x), "sum": sum, "max": max, "min": min, "none": lambda x: 0.0}[mode]
             if spec.get("inner_hits") is not None:
                 self._inner_hits(ix, path, spec["inner_hits"], view, owner, scores)
-            return {i: float32(fold(grouped[i])) for i in ix.docs if i in grouped}
+            boost = float(spec.get("boost", 1.0))
+            return {i: float32(float32(fold(grouped[i])) * boost) for i in ix.docs if i in grouped}
         if name == "terms_set":
             (field, options), = spec.items()
             script = (options.get("minimum_should_match_script") or {}).get("source", "")
             if not re.fullmatch(r"\s*\d+\s*", str(script)):
-                from .engine import NotSimulated
                 raise NotSimulated("terms_set with a script other than a constant number is not simulated")
             need, out = int(script), {}
             per = [self._term(ix, field, v, 1.0) for v in options.get("terms") or []]
@@ -737,38 +830,36 @@ class More:
                 "total": {"value": len(keys), "relation": "eq"},
                 "max_score": max(scores[k] for k in keys) if opt.get("sort") is None else None, "hits": hits}}
 
-    def _phrase_prefix_scores(self, ix, field: str, head: list, last: str, ids: list, boost: float) -> dict:
-        """BM25 of a phrase whose last word stands for every indexed term it begins (Lucene's MultiPhraseQuery: the
-        document frequencies of those terms add up for that position)."""
-        import math as _math
-
-        from .engine import GAP, K1, B, float32, norm_length
-        expansions = sorted({tok for d in ix.docs.values() for v in d["fields"].get(field) or [] for tok in v
-                             if isinstance(tok, str) and tok != GAP and tok.startswith(last)})[:50]
-        count, avg = self._stats(ix, field)
-
-        def df(words):
-            return sum(1 for d in ix.docs.values() if any(w in v for v in d["fields"].get(field) or [] for w in words))
-        idf = sum(_math.log(1 + (count - df([w]) + 0.5) / (df([w]) + 0.5)) for w in head)
-        many = min(sum(df([w]) for w in expansions), count)
-        idf += _math.log(1 + (count - many + 0.5) / (many + 0.5))
-        out = {}
-        for i in ids:
-            freq, length = 0, 0
-            for v in ix.docs[i]["fields"].get(field) or []:
-                length += len(v) - v.count(GAP)
-                for p in range(len(v) - len(head)):
-                    if all(v[p + n] == w for n, w in enumerate(head)) and v[p + len(head)] in expansions:
-                        freq += 1
+    def _phrase_prefix_scores(self, ix, field: str, head: list, last: str, boost: float, limit: int, slop: int = 0) -> dict:
+        """BM25 of a phrase whose last word stands for the indexed terms it begins (Lucene's MultiPhraseQuery: the idf of
+        every one of them adds up). The last word alone is each of those terms."""
+        from .engine import GAP, float32, sloppy_freq
+        found = sorted({tok for d in ix.docs.values() for v in d["fields"].get(field) or [] for tok in v
+                        if isinstance(tok, str) and tok != GAP and tok.startswith(last)})[:limit]
+        if not head:
+            out: dict = {}
+            for word in found:
+                for i, score in self._term_score(ix, field, word, True, boost).items():
+                    out[i] = float32(out.get(i, 0.0) + score)
+            return {i: out[i] for i in ix.docs if i in out}
+        groups, freqs = [(w,) for w in head] + [tuple(found)], {}
+        for i, d in ix.docs.items():
+            values = d["fields"].get(field) or []
+            if slop:                                       # the last word stands for any of its terms
+                if any(getattr(v, "at", None) for v in values):
+                    raise NotSimulated("slop with several tokens at one position is not simulated")
+                freq = sum(sloppy_freq([last + "*" if t in found else t for t in v], head + [last + "*"], slop) for v in values)
+            else:
+                freq = sum(self._phrase_count(v, groups) for v in values)
             if freq:
-                out[i] = float32(boost * idf * self._kp * freq / (freq + K1 * (1 - B + B * norm_length(length) / avg)))
-        return out
+                freqs[i] = freq
+        return self._phrase_score(ix, field, groups, freqs, boost) if freqs else {}
 
     def _nested_view(self, ix, path: str, ids: list) -> tuple:
         """The objects of a nested field as documents of their own: (index of them, {their key: parent id})."""
         from .engine import Index
         view, owner = Index("", {}), {}
-        view.properties = ix.properties
+        view.properties, view.analysis, view.owner = ix.properties, ix.analysis, owner
         def count(obj, rest: str) -> int:
             """How many objects a nested path below this object holds."""
             at = [obj]
@@ -834,18 +925,6 @@ class More:
             dt = dt.replace(year=total // 12, month=total % 12 + 1)
         return int(dt.timestamp() * 1000)
 
-    @staticmethod
-    def _java_date(ms: float, pattern: Optional[str]) -> str:
-        dt = datetime.datetime.fromtimestamp(ms / 1000, tz=datetime.timezone.utc)
-        if not pattern or pattern.startswith("strict_date_optional_time"):
-            return dt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{int(ms) % 1000:03d}Z"
-        if pattern == "epoch_millis":
-            return str(int(ms))
-        out = pattern
-        for java, py in (("yyyy", "%Y"), ("uuuu", "%Y"), ("MM", "%m"), ("dd", "%d"), ("HH", "%H"), ("mm", "%M"), ("ss", "%S")):
-            out = out.replace(java, py)
-        return dt.strftime(out.replace("'T'", "T").replace("'Z'", "Z"))
-
     def _check_agg_more(self, name: str, kind: str, opt) -> bool:
         """True when the aggregation is one of these and its definition is in order."""
         from .engine import Failure, bad
@@ -853,13 +932,16 @@ class More:
             given = [k for k in ("calendar_interval", "fixed_interval", "interval") if opt.get(k) is not None]
             if not given:
                 raise bad("Invalid interval specified, must be non-null and non-empty")
+            if opt.get("format"):
+                fv.check_format(opt["format"])
             if opt.get("calendar_interval") is not None and opt["calendar_interval"] not in self.CALENDAR:
                 raise Failure(400, "x_content_parse_exception", "[1:1] [date_histogram] failed to parse field [calendar_interval]",
                               cause={"type": "illegal_argument_exception", "reason": f"The supplied interval "
                                      f"[{opt['calendar_interval']}] could not be parsed as a calendar interval."})
             return True
         return kind in ("percentiles", "extended_stats", "top_hits", "global", "date_range", "filters", "nested", "bucket_sort",
-                        "reverse_nested", "percentile_ranks",
+                        "reverse_nested", "percentile_ranks", "ip_range", "weighted_avg", "cumulative_sum", "derivative",
+                        "bucket_script", "bucket_selector",
                         "sum_bucket", "avg_bucket", "max_bucket", "min_bucket", "composite")
 
     def _agg_more(self, ix, name: str, kind: str, opt, sub, ids: list, bucket) -> Optional[dict]:
@@ -878,10 +960,14 @@ class More:
                 return {"buckets": dict(zip(list(given) + ([other] if other else []), rows))}
             return {"buckets": rows}
         if kind == "top_hits":
+            if getattr(ix, "parent", None) is not None:
+                raise NotSimulated("top_hits inside a nested aggregation is not simulated")
             body = {"query": {"ids": {"values": [ix.docs[i].get("_id", i) for i in ids]}}, "size": opt.get("size", 3)}
-            for key in ("sort", "_source", "from"):
-                if opt.get(key) is not None:
+            for key in opt:
+                if key not in ("size", "highlight"):
                     body[key] = opt[key]
+            if "highlight" in opt:
+                raise NotSimulated("highlight in top_hits is not simulated")
             return {"hits": self._search(ix, body, {})["hits"]}
         if kind == "nested":
             view, owner = self._nested_view(ix, opt.get("path"), ids)
@@ -901,21 +987,35 @@ class More:
                 row.update(self._aggs(parent, sub, back))
             return row
         if kind == "composite":
+            import functools
+            import itertools
             sources = opt.get("sources") or []
             names = [next(iter(s)) for s in sources]
-            fields = [next(iter(s.values())).get("terms", {}).get("field") for s in sources]
-            if any(f is None for f in fields):
-                from .engine import NotSimulated
-                raise NotSimulated("composite sources other than terms are not simulated")
-            import functools
-            options = [next(iter(s.values())).get("terms", {}) for s in sources]
+            kinds = [next(iter(next(iter(s.values())))) for s in sources]
+            options = [next(iter(next(iter(s.values())).values())) for s in sources]
+            allowed = {"terms": set(), "histogram": {"interval"}, "date_histogram": {
+                "calendar_interval", "fixed_interval", "format", "time_zone", "offset"}}
+            place = []
+            for one, o in zip(kinds, options):
+                if one not in allowed or o.get("field") is None or set(o) - allowed[one] - {"field", "order", "missing_bucket"}:
+                    raise NotSimulated(f"a composite source [{one}] with these options is not simulated")
+                if one == "histogram":
+                    step = float(o["interval"])
+                    place.append(lambda v, step=step: math.floor(float(v) / step) * step)
+                else:
+                    place.append(self._date_steps(o)[0] if one == "date_histogram" else lambda v: v)
+
+            def shown(key: tuple) -> dict:
+                return {n: fv.show(k, o["format"], o.get("time_zone")) if o.get("format") and k is not None else
+                        k for n, k, o in zip(names, key, options)}
             groups: dict = {}
             for i in ids:
-                values = [(ix.docs[i]["fields"].get(f) or [None]) for f in fields]
+                values = [list(dict.fromkeys(p(v) for v in ix.docs[i]["fields"].get(o["field"]) or [])) or [None]
+                          for o, p in zip(options, place)]
                 if any(v == [None] and not o.get("missing_bucket") for v, o in zip(values, options)):
                     continue
-                key = tuple(v[0] for v in values)
-                groups.setdefault(key, []).append(i)
+                for key in itertools.product(*values):           # a document counts for each of its values
+                    groups.setdefault(key, []).append(i)
 
             def compare(a, b):                                # a missing value is the smallest one
                 for x, y, o in zip(a, b, options):
@@ -928,11 +1028,26 @@ class More:
             keys = sorted(groups, key=functools.cmp_to_key(compare))
             after = opt.get("after")
             if after:
-                edge = tuple(after.get(n) for n in names)
+                edge = tuple(fv.parse(after.get(n), o["format"], lambda t, up: 0) if o.get("format") and after.get(n) is not None
+                             else after.get(n) for n, o in zip(names, options))
                 keys = [k for k in keys if compare(k, edge) > 0]
             page = keys[:opt.get("size", 10)]
-            out = {"buckets": [bucket(groups[k], key=dict(zip(names, k))) for k in page]}
-            return {"after_key": dict(zip(names, page[-1])), **out} if page else out
+            out = {"buckets": self._parents([bucket(groups[k], key=shown(k)) for k in page], sub)}
+            return {"after_key": shown(page[-1]), **out} if page else out
+        if kind == "weighted_avg":
+            sides = [opt.get("value") or {}, opt.get("weight") or {}]
+            if any(set(s) - {"field", "missing"} or "field" not in s for s in sides):
+                raise NotSimulated("weighted_avg with these options is not simulated")
+            top = bottom = 0.0
+            for i in ids:
+                got = [ix.docs[i]["fields"].get(s["field"]) or ([s["missing"]] if s.get("missing") is not None else []) for s in sides]
+                if not got[0] or not got[1]:
+                    continue
+                if len(got[1]) > 1:
+                    raise NotSimulated("weighted_avg with several weights is not simulated")
+                top += sum(float(v) for v in got[0]) * float(got[1][0])
+                bottom += float(got[1][0]) * len(got[0])
+            return {"value": top / bottom if bottom else None}
         pairs = self._values(ix, ids, opt["field"]) if opt.get("field") else []
         if kind in ("percentiles", "percentile_ranks", "extended_stats"):
             pairs = self._with_missing(ix, ids, opt, pairs)
@@ -970,8 +1085,7 @@ class More:
                     same = [k for k, v in enumerate(numbers) if v == x]
                     if same:
                         return (sum(same) / len(same) + 0.5) / n * 100
-                    k = max(k for k, v in enumerate(numbers) if v < x)
-                    return (k + 0.5 + (x - numbers[k]) / (numbers[k + 1] - numbers[k])) / n * 100
+                    return sum(1 for v in numbers if v < x) / n * 100     # between two single values: those below
                 if n == 1:
                     return 0.0 if x < numbers[0] else 100.0
                 left = right = (numbers[1] - numbers[0]) / 2
@@ -988,6 +1102,25 @@ class More:
             if opt.get("keyed") is False:
                 return {"values": [{"key": float(k), "value": v} for k, v in values.items()]}
             return {"values": values}
+        if kind == "ip_range":
+            if spec.get("type") != "ip":
+                raise bad(f"Field [{opt.get('field')}] of type [{spec.get('type')}] is not supported for aggregation [ip_range]",
+                          in_search=True)
+            asked = []
+            for r in opt.get("ranges") or []:
+                low, high = r.get("from"), r.get("to")
+                name_ = r.get("key")
+                if r.get("mask"):
+                    first, last_ = fv.network(r["mask"])
+                    low, high, name_ = first, fv.after_ip(last_), name_ or r["mask"]
+                low, high = low and fv.IP(low), high and fv.IP(high)
+                asked.append((low.number if low else -1, high.number if high else 2 ** 129, low, high,
+                              name_ or f"{low or '*'}-{high or '*'}"))
+            rows = []
+            for _, _, low, high, name_ in sorted(asked, key=lambda r: r[:2]):
+                inside = list(dict.fromkeys(i for i, v in pairs if (low is None or v >= low) and (high is None or v < high)))
+                rows.append(bucket(inside, key=name_, **({"from": low} if low else {}), **({"to": high} if high else {})))
+            return {"buckets": self._keyed(rows, opt, "key", False)}
         if kind == "extended_stats":
             n = len(numbers)
             if not n:
@@ -1017,51 +1150,159 @@ class More:
             rows = []
             for r in opt.get("ranges") or []:
                 from .engine import date_math
-                lo = date_math(r["from"]) if r.get("from") is not None else None
-                hi = date_math(r["to"]) if r.get("to") is not None else None
+                shape, zone = opt.get("format") or spec.get("format"), opt.get("time_zone")
+                lo = date_math(r["from"], False, shape, zone) if r.get("from") is not None else None
+                hi = date_math(r["to"], False, shape, zone) if r.get("to") is not None else None
                 inside = list(dict.fromkeys(i for i, v in pairs if (lo is None or v >= lo) and (hi is None or v < hi)))
-                head = {"key": r.get("key") or f"{'*' if lo is None else self._java_date(lo, opt.get('format'))}-"
-                                               f"{'*' if hi is None else self._java_date(hi, opt.get('format'))}"}
+                head = {"key": r.get("key") or f"{'*' if lo is None else fv.show(lo, shape, zone)}-"
+                                               f"{'*' if hi is None else fv.show(hi, shape, zone)}"}
                 if lo is not None:
-                    head.update({"from": float(lo), "from_as_string": self._java_date(lo, opt.get("format"))})
+                    head.update({"from": float(lo), "from_as_string": fv.show(lo, shape, zone)})
                 if hi is not None:
-                    head.update({"to": float(hi), "to_as_string": self._java_date(hi, opt.get("format"))})
+                    head.update({"to": float(hi), "to_as_string": fv.show(hi, shape, zone)})
                 rows.append(bucket(inside, **head))
-            return {"buckets": rows}
+            rows.sort(key=lambda r: (r.get("from", -math.inf), r.get("to", math.inf)))
+            return {"buckets": self._keyed(rows, opt, "key", False)}
         if kind == "date_histogram":
-            unit = self.CALENDAR.get(opt.get("calendar_interval") or opt.get("interval") or "")
-            step = None
-            if unit is None:
-                m = re.fullmatch(r"(\d+)(ms|s|m|h|d)", str(opt.get("fixed_interval") or opt.get("interval") or ""))
-                if not m:
-                    raise bad(f"failed to parse setting [date_histogram.fixedInterval] with value "
-                              f"[{opt.get('fixed_interval')}] as a time value", in_search=True)
-                step = int(m.group(1)) * {"ms": 1, "s": 1000, "m": 60000, "h": 3600000, "d": 86400000}[m.group(2)]
+            place, following = self._date_steps(opt)
+            shape, zone = opt.get("format") or spec.get("format"), opt.get("time_zone")
             groups: dict = {}
+
+            def edge(x) -> int:
+                from .engine import date_math
+                return place(date_math(x, False, shape, zone))
+            hard, wide = opt.get("hard_bounds") or {}, opt.get("extended_bounds") or {}
             for i, v in pairs:
-                key = self._floor_date(v, unit) if unit else int(v // step * step)
+                key = place(v)
+                if hard.get("min") is not None and key < edge(hard["min"]) or hard.get("max") is not None and key > edge(hard["max"]):
+                    continue
                 groups.setdefault(key, [])
                 if i not in groups[key]:
                     groups[key].append(i)
             least = opt.get("min_doc_count", 0)
             keys = sorted(groups)
-            if keys and least == 0:
-                keys, at = [], min(groups)
-                while at <= max(groups):
+            ends = [edge(wide[k]) for k in ("min", "max") if wide.get(k) is not None]
+            if (keys or len(ends) == 2) and least == 0:
+                at, top, keys = min(keys + ends), max(keys + ends), []
+                while at <= top:
                     keys.append(at)
-                    at = self._next_date(at, unit) if unit else at + step
-            order = opt.get("order") or {"_key": "asc"}
-            if isinstance(order, list):
-                order = order[0] if order else {"_key": "asc"}
-            (by, way), = order.items()
-            if by == "_count":
-                keys.sort(key=lambda k: len(groups.get(k, [])), reverse=way == "desc")
-            elif way == "desc":
-                keys.reverse()
-            rows = [bucket(groups.get(k, []), key_as_string=self._java_date(k, opt.get("format")), key=k) for k in keys
+                    self._too_many(len(keys))
+                    at = following(at)
+            rows = [bucket(groups.get(k, []), key_as_string=fv.show(k, shape, zone), key=k) for k in keys
                     if len(groups.get(k, [])) >= least]
-            return {"buckets": rows}
+            rows = self._order_rows(self._parents(rows, sub), opt.get("order"))
+            return {"buckets": self._keyed(rows, opt, "key_as_string", True)}
         return None
+
+    def _date_steps(self, opt: dict) -> tuple:
+        """(the bucket a moment falls into, the bucket after one) for a date_histogram's interval, zone and offset."""
+        from .engine import bad
+        zone, moved = opt.get("time_zone"), fv.offset_ms(opt.get("offset"))
+        unit = self.CALENDAR.get(opt.get("calendar_interval") or opt.get("interval") or "")
+        if unit:
+            def place(v) -> int:
+                local = v - moved + fv.shift(zone, v - moved)
+                floor = self._floor_date(local, unit)
+                return floor - fv.shift(zone, floor, True) + moved
+
+            def following(k) -> int:
+                local = self._next_date(k - moved + fv.shift(zone, k - moved), unit)
+                return local - fv.shift(zone, local, True) + moved
+            return place, following
+        m = re.fullmatch(r"(\d+)(ms|s|m|h|d)", str(opt.get("fixed_interval") or opt.get("interval") or ""))
+        if not m:
+            raise bad(f"failed to parse setting [date_histogram.fixedInterval] with value "
+                      f"[{opt.get('fixed_interval')}] as a time value", in_search=True)
+        step = int(m.group(1)) * {"ms": 1, "s": 1000, "m": 60000, "h": 3600000, "d": 86400000}[m.group(2)]
+
+        def fixed(v) -> int:
+            local = v - moved + fv.shift(zone, v - moved)
+            floor = int(local // step * step)
+            return floor - fv.shift(zone, floor, True) + moved
+        return fixed, lambda k: k + step
+
+    @staticmethod
+    def _keyed(rows: list, opt: dict, name: str, stays: bool):
+        """keyed: true gives the buckets as an object; name is the part of a bucket that becomes its key."""
+        if str(opt.get("keyed", False)).lower() != "true":
+            return rows
+        return {str(r[name]): r if stays else {k: v for k, v in r.items() if k != "key"} for r in rows}
+
+    def _order_rows(self, rows: list, order) -> list:
+        if not order:
+            return rows
+        numbers = {n: r for n, r in enumerate(sorted(rows, key=lambda r: r["key"]))}
+        return [numbers[n] for n in self._ordered(list(numbers), order, lambda n: numbers[n]["doc_count"],
+                                                  lambda n, by: self._at(numbers[n], by))]
+
+    @staticmethod
+    def _at(row: dict, path: str):
+        """The number a buckets_path names in a bucket: _count, a metric, or one value of a metric."""
+        if path == "_count":
+            return row["doc_count"]
+        if path == "_key":
+            return row.get("key")
+        *through, last = re.split(r">", path)
+        at = row
+        for part in through:
+            at = at.get(part) if isinstance(at, dict) else None
+        head, _, inner = last.partition(".")
+        if not isinstance(at, dict) or not inner and "[" in head:
+            raise NotSimulated(f"buckets_path [{path}] is not simulated")
+        if last == "_count":
+            return at.get("doc_count")
+        found = at.get(head)
+        if not isinstance(found, dict):
+            return None
+        if inner == "" and "value" not in found:
+            raise NotSimulated(f"buckets_path [{path}] is not simulated")
+        return found.get(inner or "value")
+
+    def _parents(self, rows: list, sub) -> list:
+        """The pipeline aggregations inside a bucket aggregation: computed over its buckets."""
+        for name, spec in (sub or {}).items():
+            kind = next(k for k in spec if k not in ("aggs", "aggregations", "meta"))
+            opt = spec[kind]
+            if kind not in ("cumulative_sum", "derivative", "bucket_script", "bucket_selector"):
+                continue
+            total, before, kept = 0.0, None, []
+            zeros = opt.get("gap_policy", "skip") == "insert_zeros"
+            if opt.get("gap_policy", "skip") not in ("skip", "insert_zeros"):
+                raise NotSimulated(f"gap_policy [{opt['gap_policy']}] is not simulated")
+
+            def read(row, path):
+                """The value of a bucket; None for an empty bucket or a missing value (gap_policy)."""
+                v = self._at(row, path)
+                if v is None or not row["doc_count"] and path != "_count":
+                    return 0.0 if zeros else None
+                return float(v)
+            for row in rows:
+                if kind == "cumulative_sum":
+                    total += read(row, opt["buckets_path"]) or 0.0
+                    row[name] = {"value": total}
+                elif kind == "derivative":
+                    now = read(row, opt["buckets_path"])
+                    if before is not None:
+                        row[name] = {"value": None if now is None or before[0] is None else now - before[0]}
+                    before = (now,)
+                else:
+                    paths = opt.get("buckets_path") or {}
+                    paths = {"_value": paths} if isinstance(paths, str) else paths
+                    given = {k: read(row, p) for k, p in paths.items()}
+                    script, params = self._script_parts(opt.get("script") or {})
+                    if any(v is None for v in given.values()):
+                        if kind == "bucket_selector":
+                            raise NotSimulated("bucket_selector over a bucket without a value is not simulated")
+                        kept.append(row)
+                        continue
+                    got = expressions.evaluate(script, {"params": {**params, **given}, **given})
+                    if kind == "bucket_script":
+                        row[name] = {"value": None if isinstance(got, float) and (math.isnan(got) or math.isinf(got)) else float(got)}
+                    elif not got:
+                        continue
+                kept.append(row)
+            rows = kept
+        return self._bucket_sort(rows, sub)
 
     @staticmethod
     def _pipeline(out: dict, aggs: dict):
@@ -1073,10 +1314,13 @@ class More:
             first, _, metric = str(opt.get("buckets_path", "")).partition(">")
             values = []
             gaps = opt.get("gap_policy", "skip")
-            buckets = [b for b in (out.get(first) or {}).get("buckets") or []
+            listed = (out.get(first) or {}).get("buckets") or []
+            buckets = [b for b in (list(listed.values()) if isinstance(listed, dict) else listed)
                        if b["doc_count"] or gaps != "skip"]            # gap_policy skip: empty buckets are left out
             for b in buckets:
-                v = b["doc_count"] if metric in ("", "_count") else (b.get(metric) or {}).get("value")
+                v = b["doc_count"] if metric in ("", "_count") else More._at(b, metric)
+                if v is None and gaps == "insert_zeros":
+                    v = 0
                 if v is not None:
                     values.append(float(v))
             if kind == "sum_bucket":
@@ -1086,7 +1330,7 @@ class More:
             else:
                 best = (max if kind == "max_bucket" else min)(values) if values else None
                 keys = [str(b.get("key_as_string", b.get("key"))) for b in buckets
-                        if (b["doc_count"] if metric in ("", "_count") else (b.get(metric) or {}).get("value")) == best]
+                        if (b["doc_count"] if metric in ("", "_count") else More._at(b, metric)) == best]
                 out[name] = {"value": best, "keys": keys if best is not None else []}
 
     @staticmethod
@@ -1096,11 +1340,17 @@ class More:
             opt = spec.get("bucket_sort")
             if opt is None:
                 continue
+            asked = [item if isinstance(item, str) else next(iter(item)) for item in opt.get("sort") or []]
+            if asked and opt.get("gap_policy", "skip") == "skip":  # a bucket without any of the sort values is left out
+                rows = [b for b in rows if any(More._at(b, p) is not None and (b["doc_count"] or p in ("_count", "_key"))
+                                               for p in asked)]
             for item in reversed(opt.get("sort") or []):
                 (path, way), = (item if isinstance(item, dict) else {item: "asc"}).items()
                 way = way.get("order", "asc") if isinstance(way, dict) else way
                 def value(b, path=path):
-                    v = b["doc_count"] if path == "_count" else b.get("key") if path == "_key" else (b.get(path) or {}).get("value")
+                    v = More._at(b, path)
+                    if v is None and opt.get("gap_policy") == "insert_zeros":
+                        v = 0
                     return (v is None, v if v is not None else 0)
                 rows = sorted(rows, key=value, reverse=way == "desc")
             start = opt.get("from", 0)
@@ -1108,93 +1358,156 @@ class More:
         return rows
 
     # ------------------------------------------------------------------------------------------ highlight
-    def _query_terms(self, ix, q, out: dict):
-        """{field: terms} that a query looks for (for highlighting)."""
-        from .engine import tokens
+    def _wanted(self, ix, q, out: dict):
+        """What a query looks for: {field: [("term", test) | ("phrase", groups of terms, last word's test, slop)]}."""
+        from .engine import GAP
         if not isinstance(q, dict) or len(q) != 1:
             return
         (name, spec), = q.items()
-        if name == "bool":
-            for key in ("must", "should", "filter"):
-                v = spec.get(key) or []
-                for c in (v if isinstance(v, list) else [v]):
-                    self._query_terms(ix, c, out)
-        elif name in ("constant_score",):
-            self._query_terms(ix, spec.get("filter"), out)
-        elif name == "dis_max":
-            for c in spec.get("queries") or []:
-                self._query_terms(ix, c, out)
-        elif name == "nested":
-            self._query_terms(ix, spec.get("query"), out)
-        elif name in ("match", "match_phrase", "match_phrase_prefix", "match_bool_prefix", "term", "prefix", "wildcard", "fuzzy"):
-            (field, value), = list(spec.items())[:1]
-            text = value.get("query", value.get("value")) if isinstance(value, dict) else value
-            kind = (ix.field(field) or {}).get("type")
-            if name == "wildcard":                        # the indexed terms the pattern matches
-                rx = re.compile("".join(".*" if c == "*" else "." if c == "?" else re.escape(c) for c in str(text)), re.S)
-                seen = {tok for d in ix.docs.values() for v in d["fields"].get(field) or []
-                        for tok in (v if isinstance(v, list) else [v]) if isinstance(tok, str)}
-                out.setdefault(field, set()).update(tok for tok in seen if rx.fullmatch(tok))
-            elif name in ("prefix", "match_phrase_prefix", "match_bool_prefix"):
-                words = tokens(str(text)) if kind == "text" else [str(text)]
-                out.setdefault(field, set()).update(words[:-1])
-                out.setdefault(field + "\x00prefix", set()).add(words[-1].rstrip("*") if words else "")
-            elif kind == "text" and name != "term":
-                out.setdefault(field, set()).update(tokens(str(text)))
-            else:
-                out.setdefault(field, set()).add(str(text).lower() if isinstance(text, bool) else str(text))
-        elif name == "terms":
-            for field, values in spec.items():
-                if isinstance(values, list):
-                    out.setdefault(field, set()).update(str(v) for v in values)
-        elif name == "multi_match":
-            for field in spec.get("fields") or []:
-                field = field.split("^")[0]
-                for f in ([p for p in ix.paths() if fnmatch.fnmatchcase(p, field)] if "*" in field else [field]):
-                    out.setdefault(f, set()).update(tokens(str(spec.get("query", ""))))
-        elif name in ("query_string", "simple_query_string"):
+        inner = {"bool": ("must", "should", "filter"), "constant_score": ("filter",), "dis_max": ("queries",), "nested": ("query",),
+                 "function_score": ("query",), "script_score": ("query",), "boosting": ("positive",)}.get(name)
+        if inner:
+            for key in inner:
+                found = spec.get(key) or []
+                for c in (found if isinstance(found, list) else [found]):
+                    self._wanted(ix, c, out)
+            return
+        if name in ("query_string", "simple_query_string"):
             text = spec if isinstance(spec, str) else spec.get("query", "")
             try:
                 tree = parse_query_string(str(text), name == "simple_query_string")
             except (ValueError, IndexError):
                 return
-            fields = self._default_fields(ix, {} if isinstance(spec, str) else spec)
-            self._query_terms(ix, self._qs_node(ix, tree, fields, "or"), out)
+            self._qs = {}
+            self._wanted(ix, self._qs_node(ix, tree, self._default_fields(ix, {} if isinstance(spec, str) else spec), "or"), out)
+            return
+        if name == "multi_match":
+            how = {"phrase": "match_phrase", "phrase_prefix": "match_phrase_prefix", "bool_prefix": "match_bool_prefix"}.get(
+                spec.get("type"), "match")
+            for field in spec.get("fields") or self._default_fields(ix, {}):
+                field = field.split("^")[0]
+                for f in ([p for p in ix.paths() if fnmatch.fnmatchcase(p, field)] if "*" in field else [field]):
+                    self._wanted(ix, {how: {f: {k: v for k, v in spec.items() if k in ("query", "fuzziness", "analyzer", "slop",
+                                                                                    "prefix_length")}}}, out)
+            return
+        if name == "terms":
+            for field, given in spec.items():
+                if isinstance(given, list):
+                    wanted = {str(v) for v in given}
+                    out.setdefault(field, []).append(("term", lambda t, wanted=wanted: t in wanted))
+            return
+        if name not in ("match", "match_phrase", "match_phrase_prefix", "match_bool_prefix", "term", "prefix", "wildcard",
+                        "fuzzy", "regexp") or not isinstance(spec, dict) or not spec:
+            return
+        (field, value), = list(spec.items())[:1]
+        opt = value if isinstance(value, dict) else {}
+        text = opt.get("query", opt.get("value", opt.get(name))) if isinstance(value, dict) else value
+        text = str(text).lower() if isinstance(text, bool) else str(text)
+        into, mapped = out.setdefault(field, []), ix.field(field) or {}
+
+        def near(word):
+            limit = fuzziness(opt.get("fuzziness"), word)
+            return lambda t: edit_distance(word, t, limit, True, int(opt.get("prefix_length", 0))) <= limit
+        if name == "fuzzy":
+            into.append(("term", near(text)))
+        elif name == "prefix":
+            into.append(("term", lambda t: t.startswith(text)))
+        elif name == "wildcard":
+            rx = re.compile("".join(".*" if c == "*" else "." if c == "?" else re.escape(c) for c in text), re.S)
+            into.append(("term", lambda t: rx.fullmatch(t) is not None))
+        elif name == "regexp":
+            rx = re.compile(re.sub(r"(?<!\\)[\^$]", lambda found: "\\" + found.group(), text), re.S)
+            into.append(("term", lambda t: rx.fullmatch(t) is not None))
+        elif name == "term" or mapped.get("type") != "text":
+            into.append(("term", lambda t: t == text))
+        else:
+            groups = [g for g in analysis.slots(ix.terms(mapped, text, True, opt.get("analyzer")))]
+            groups = [tuple(t for t in g if t != GAP) for g in groups]
+            last = None
+            if name in ("match_phrase_prefix", "match_bool_prefix") and groups:
+                words = groups.pop()
+                last = lambda t, words=words: any(t.startswith(w) for w in words)              # noqa: E731
+            if mapped.get("_as") != "match_only_text" and name in ("match_phrase", "match_phrase_prefix") and len(groups) + (last is not None) > 1:
+                into.append(("phrase", groups, last, int(opt.get("slop", 0) or 0)))
+                return
+            for g in groups:
+                for word in g:
+                    into.append(("term", near(word) if opt.get("fuzziness") is not None else lambda t, word=word: t == word))
+            if last is not None:
+                into.append(("term", last))
+
+    @staticmethod
+    def _marks(rows: list, wanted: list) -> list:
+        """[(start, end, term)] of the tokens a query marks in one value; rows: (token, start, end, position)."""
+        found = set()
+        places: dict = {}
+        for n, (token, _, _, position) in enumerate(rows):
+            places.setdefault(position, []).append(n)
+            if any(w[0] == "term" and w[1](token) for w in wanted):
+                found.add(n)
+        for _, groups, last, slop in [w for w in wanted if w[0] == "phrase"]:
+            tests = [(lambda t, g=g: t in g) if g else None for g in groups] + ([last] if last else [])
+            for start in places:
+                hit, at = [], start
+                for k, test in enumerate(tests):
+                    if test is None:
+                        at += 1
+                        continue
+                    spot = next(((p, n) for p in range(at, at + (slop if k else 0) + 1) for n in places.get(p, [])
+                                 if test(rows[n][0])), None)
+                    if spot is None:
+                        break
+                    hit.append(spot[1])
+                    at = spot[0] + 1
+                else:
+                    if at - start - len(tests) <= slop:
+                        found.update(hit)
+        return sorted((rows[n][1], rows[n][2], rows[n][0]) for n in found)
 
     def _highlight(self, ix, doc: dict, options: dict, query) -> dict:
-        wanted: dict = {}
-        self._query_terms(ix, query, wanted)
-        out = {}
-        for pattern, own in (options.get("fields") or {}).items():
-            own = own or {}
-            pre = (own.get("pre_tags") or options.get("pre_tags") or ["<em>"])[0]
-            post = (own.get("post_tags") or options.get("post_tags") or ["</em>"])[0]
+        from .engine import TOKEN
+        allowed = {"pre_tags", "post_tags", "fragment_size", "number_of_fragments", "require_field_match", "no_match_size", "type",
+                   "order", "highlight_query", "encoder"}
+        out: dict = {}
+        fields = options.get("fields") or {}
+        fields = {k: v for f in fields for k, v in f.items()} if isinstance(fields, list) else fields
+        for pattern, own in fields.items():
+            opt = {**{k: v for k, v in options.items() if k != "fields"}, **(own or {})}
+            extra = set(opt) - allowed
+            if extra or opt.get("encoder", "default") != "default":
+                raise NotSimulated(f"highlight option [{sorted(extra or {'encoder'})[0]}] is not simulated")
+            wanted: dict = {}
+            self._wanted(ix, opt.get("highlight_query") or query, wanted)
+            pre, post = (opt.get("pre_tags") or ["<em>"])[0], (opt.get("post_tags") or ["</em>"])[0]
+            size, number = int(opt.get("fragment_size", 100)), int(opt.get("number_of_fragments", 5))
             for field in ([p for p in ix.paths() if fnmatch.fnmatchcase(p, pattern)] if "*" in pattern else [pattern]):
-                terms, prefixes = wanted.get(field) or set(), wanted.get(field + "\x00prefix") or set()
                 spec = ix.field(field) or {}
-                if not (terms or prefixes) or spec.get("type") not in ("text", "keyword"):
+                if spec.get("type") not in ("text", "keyword"):
                     continue
-                value = doc["source"]
-                for part in field.split("."):
-                    value = value.get(part) if isinstance(value, dict) else None
-                fragments = []
-                for text in (value if isinstance(value, list) else [value]):
-                    if not isinstance(text, str):
-                        continue
-                    if spec.get("type") == "keyword":
-                        if text in terms:
-                            fragments.append(pre + text + post)
-                        continue
-                    pieces, last, hit = [], 0, False
-                    for m in WORD.finditer(text):
-                        word = m.group().lower()
-                        if word in terms or any(p and word.startswith(p) for p in prefixes):
-                            pieces += [text[last:m.start()], pre, m.group(), post]
-                            last, hit = m.end(), True
-                    if hit:
-                        fragments.append("".join(pieces) + text[last:])
-                if fragments:
-                    out[field] = fragments
+                looked = wanted.get(field) or []
+                if str(opt.get("require_field_match", True)).lower() == "false":
+                    looked = [w for rows in wanted.values() for w in rows]
+                parent = next((".".join(field.split(".")[:n]) for n in range(1, field.count(".") + 1)
+                               if "fields" in (ix.field_spec(".".join(field.split(".")[:n])) or {})), field)
+                texts = [str(v) for v in self._raw(doc["source"], parent) if not isinstance(v, bool)]
+                marks = []
+                for text in texts:
+                    name = spec.get("analyzer") or "standard"
+                    if spec["type"] == "keyword":
+                        rows = [(text, 0, len(text), 0)]
+                    elif name == "standard" and "standard" not in (ix.analysis.get("analyzer") or {}):
+                        rows = [(m.group().lower(), m.start(), m.end(), n) for n, m in enumerate(TOKEN.finditer(text))]
+                    else:
+                        rows = [(t, start, end, position) for t, start, end, _, position in analysis.analyze(text, name, ix.analysis)]
+                    marks.append(self._marks(rows, looked))
+                if any(marks):
+                    if opt.get("type", "unified") not in ("unified", "plain"):
+                        raise NotSimulated(f"highlighter type [{opt['type']}] is not simulated")
+                    if opt.get("type", "unified") != "unified" and number and any(len(t) > size for t in texts):
+                        raise NotSimulated(f"highlighter [{opt['type']}] on a text longer than fragment_size is not simulated")
+                    out[field] = highlighting.passages(texts, marks, size, number, pre, post, opt.get("order") == "score")
+                elif opt.get("no_match_size") and texts:
+                    out[field] = [highlighting.beginning(texts[0], int(opt["no_match_size"]))]
         return out
 
     # ------------------------------------------------------------------------------------------ scripts

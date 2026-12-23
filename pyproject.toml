@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "opensearch-simulator"
-version = "0.4.1"
+version = "0.5.0"
 description = "OpenSearch in memory, with the responses, errors and BM25 scores of a real OpenSearch 2.x node"
 readme = "README.md"
 license = "Apache-2.0"
@@ -14,7 +14,7 @@ dependencies = []
 keywords = ["opensearch", "elasticsearch", "search", "bm25", "simulator", "emulator", "testing", "mock"]
 
 [project.optional-dependencies]
-test = ["pytest>=7"]
+test = ["pytest>=7", "mockkit @ git+https://github.com/phungmanhcuong/mockkit@v0.8.0"]
 
 [project.entry-points.pytest11]
 opensearch_simulator = "opensearch_simulator.pytest_plugin"
@@ -30,6 +30,7 @@ testpaths = ["tests"]
 # The pytest11 entry point would import the package before pytest-cov starts, so every module-level line
 # would count as uncovered. Here tests/conftest.py loads the fixtures; test_docs still uses the entry point.
 addopts = ["-p", "no:opensearch_simulator"]
+mockkit_aws = false
 
 [tool.ruff]
 line-length = 120

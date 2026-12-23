@@ -1,0 +1,3907 @@
+[
+ {
+  "name": "dynamic_templates",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "dynamic_templates": [
+       {
+        "ids": {
+         "match": "*_id",
+         "mapping": {
+          "type": "keyword"
+         }
+        }
+       },
+       {
+        "strs": {
+         "match_mapping_type": "string",
+         "mapping": {
+          "type": "text",
+          "fields": {
+           "raw": {
+            "type": "keyword"
+           }
+          }
+         }
+        }
+       },
+       {
+        "nums": {
+         "match_mapping_type": "long",
+         "mapping": {
+          "type": "integer"
+         }
+        }
+       },
+       {
+        "p": {
+         "path_match": "meta.*",
+         "path_unmatch": "*.skip",
+         "mapping": {
+          "type": "keyword"
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "user_id": "A1",
+      "title": "Red Car",
+      "n": 5,
+      "meta": {
+       "a": 1,
+       "skip": 2
+      }
+     }
+    ]
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "user_id": "A1"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "title.raw": "Red Car"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "mapping_options",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "date_detection": false,
+      "_meta": {
+       "v": 1
+      },
+      "_source": {
+       "excludes": [
+        "b"
+       ]
+      },
+      "numeric_detection": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "d": "2024-01-01",
+      "n": "5",
+      "f": "1.5",
+      "b": "x"
+     }
+    ]
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {}
+   }
+  ]
+ },
+ {
+  "name": "ignore_malformed",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "n": {
+        "type": "integer",
+        "ignore_malformed": true
+       },
+       "d": {
+        "type": "date",
+        "ignore_malformed": true
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "n": "abc",
+      "d": "2024-01-01"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "n": 5,
+      "d": "nope"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {}
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   }
+  ]
+ },
+ {
+  "name": "ignore_above",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "k": {
+        "type": "keyword",
+        "ignore_above": 3
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "k": "abcdef"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "k": "ab"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {}
+   }
+  ]
+ },
+ {
+  "name": "date_formats",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "d": {
+        "type": "date",
+        "format": "dd/MM/yyyy||epoch_second"
+       },
+       "e": {
+        "type": "date",
+        "format": "yyyy-MM-dd HH:mm:ss"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "d": "15/03/2024",
+      "e": "2024-03-15 10:20:30"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "d": 1710000000,
+      "e": "2024-04-15 10:20:30"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "range": {
+       "d": {
+        "gte": "10/03/2024"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      {
+       "e": "desc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "date_histogram": {
+        "field": "e",
+        "calendar_interval": "month"
+       }
+      },
+      "mx": {
+       "max": {
+        "field": "d"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/3",
+    "body": {
+     "d": "2024-01-01"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "docvalue_fields": [
+      "d",
+      "e"
+     ],
+     "_source": false
+    }
+   }
+  ]
+ },
+ {
+  "name": "range_tz",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "d": {
+        "type": "date"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "d": "2024-01-01T18:00:00Z"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "d": "2024-01-02T01:00:00Z"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "range": {
+       "d": {
+        "gte": "2024-01-02",
+        "time_zone": "+08:00"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "range": {
+       "d": {
+        "gte": "02/01/2024",
+        "format": "dd/MM/yyyy"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "range": {
+       "d": {
+        "gte": 1704153600000
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "keyed",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "v": {
+        "type": "long"
+       },
+       "d": {
+        "type": "date"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "v": 1,
+      "d": "2024-01-01"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "v": 15,
+      "d": "2024-02-02"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "r": {
+       "range": {
+        "field": "v",
+        "keyed": true,
+        "ranges": [
+         {
+          "to": 10
+         },
+         {
+          "key": "big",
+          "from": 10
+         }
+        ]
+       }
+      },
+      "h": {
+       "histogram": {
+        "field": "v",
+        "interval": 10,
+        "keyed": true
+       }
+      },
+      "d": {
+       "date_histogram": {
+        "field": "d",
+        "calendar_interval": "month",
+        "keyed": true
+       }
+      },
+      "x": {
+       "date_range": {
+        "field": "d",
+        "keyed": true,
+        "ranges": [
+         {
+          "from": "2024-02-01"
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "terms_options",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "g": {
+        "type": "keyword"
+       },
+       "v": {
+        "type": "long"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "g": "aa",
+      "v": 1
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "g": "ab",
+      "v": 2
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "g": "ab",
+      "v": 5
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "4"
+      }
+     },
+     {
+      "g": "b",
+      "v": 9
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "a": {
+       "terms": {
+        "field": "g",
+        "include": "a.*"
+       }
+      },
+      "b": {
+       "terms": {
+        "field": "g",
+        "exclude": [
+         "ab"
+        ]
+       }
+      },
+      "c": {
+       "terms": {
+        "field": "g",
+        "min_doc_count": 2
+       }
+      },
+      "d": {
+       "terms": {
+        "field": "g",
+        "order": [
+         {
+          "_count": "asc"
+         },
+         {
+          "_key": "desc"
+         }
+        ]
+       }
+      },
+      "e": {
+       "terms": {
+        "field": "v",
+        "include": [
+         1,
+         2
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "a": {
+       "terms": {
+        "field": "g",
+        "min_doc_count": 0
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "g": "b"
+      }
+     },
+     "size": 0,
+     "aggs": {
+      "a": {
+       "terms": {
+        "field": "g",
+        "min_doc_count": 0
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "histogram_options",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "v": {
+        "type": "long"
+       },
+       "d": {
+        "type": "date"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "v": 1,
+      "d": "2024-01-01"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "v": 15,
+      "d": "2024-01-02"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "v": 35,
+      "d": "2024-01-05"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "h": {
+       "histogram": {
+        "field": "v",
+        "interval": 10,
+        "order": {
+         "_count": "desc"
+        }
+       }
+      },
+      "g": {
+       "histogram": {
+        "field": "v",
+        "interval": 10,
+        "order": {
+         "_key": "desc"
+        },
+        "min_doc_count": 1
+       }
+      },
+      "b": {
+       "date_histogram": {
+        "field": "d",
+        "fixed_interval": "1d",
+        "extended_bounds": {
+         "min": "2023-12-31",
+         "max": "2024-01-06"
+        }
+       }
+      },
+      "w": {
+       "date_histogram": {
+        "field": "d",
+        "calendar_interval": "week"
+       }
+      },
+      "hb": {
+       "histogram": {
+        "field": "v",
+        "interval": 10,
+        "hard_bounds": {
+         "min": 10,
+         "max": 40
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "multi_match_types",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "a": {
+        "type": "text"
+       },
+       "b": {
+        "type": "text"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "a": "red car",
+      "b": "fast red"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "a": "red",
+      "b": "blue car"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "a": "car",
+      "b": "car"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "multi_match": {
+       "query": "red car",
+       "fields": [
+        "a",
+        "b^2"
+       ],
+       "type": "best_fields"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "multi_match": {
+       "query": "red car",
+       "fields": [
+        "a",
+        "b^2"
+       ],
+       "type": "most_fields"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "multi_match": {
+       "query": "red car",
+       "fields": [
+        "a",
+        "b^2"
+       ],
+       "type": "cross_fields"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "multi_match": {
+       "query": "red car",
+       "fields": [
+        "a",
+        "b^2"
+       ],
+       "type": "phrase"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "multi_match": {
+       "query": "red car",
+       "fields": [
+        "a",
+        "b^2"
+       ],
+       "type": "phrase_prefix"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "multi_match": {
+       "query": "red car",
+       "fields": [
+        "a",
+        "b^2"
+       ],
+       "type": "bool_prefix"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "multi_match": {
+       "query": "red car",
+       "fields": [
+        "a",
+        "b"
+       ],
+       "minimum_should_match": 2
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "multi_match": {
+       "query": "rad",
+       "fields": [
+        "a",
+        "b"
+       ],
+       "fuzziness": 1
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "multi_match": {
+       "query": "red"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "named_queries",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "a": {
+        "type": "text"
+       },
+       "g": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "a": "red",
+      "g": "x"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "a": "blue",
+      "g": "x"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "bool": {
+       "should": [
+        {
+         "match": {
+          "a": {
+           "query": "red",
+           "_name": "first"
+          }
+         }
+        },
+        {
+         "term": {
+          "g": {
+           "value": "x",
+           "_name": "second"
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "zero_terms",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "a": {
+        "type": "text",
+        "analyzer": "stop"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "a": "red the"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "a": "blue"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "a": {
+        "query": "the"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "a": {
+        "query": "the",
+        "zero_terms_query": "all"
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "lenient",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "n": {
+        "type": "long"
+       },
+       "a": {
+        "type": "text"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "n": 5,
+      "a": "x"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "n": {
+        "query": "abc",
+        "lenient": true
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "n": "abc"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "multi_match": {
+       "query": "x",
+       "fields": [
+        "n",
+        "a"
+       ],
+       "lenient": true
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "n": "5"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "n": "5"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "highlight_options",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "a": {
+        "type": "text"
+       },
+       "b": {
+        "type": "text"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "a": "The quick brown fox. The quick brown fox. The quick brown fox. Another sentence without it is here for the length of the text, quite long. A red fox jumps again over the wall and then rests in the garden behind the old house for a while.",
+      "b": "fox"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "a": "fox"
+      }
+     },
+     "_source": false,
+     "highlight": {
+      "fields": {
+       "a": {}
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "a": "fox"
+      }
+     },
+     "_source": false,
+     "highlight": {
+      "fields": {
+       "a": {
+        "number_of_fragments": 0
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "a": "fox"
+      }
+     },
+     "_source": false,
+     "highlight": {
+      "fields": {
+       "a": {
+        "fragment_size": 40,
+        "number_of_fragments": 2
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "a": "fox"
+      }
+     },
+     "_source": false,
+     "highlight": {
+      "require_field_match": false,
+      "fields": {
+       "b": {}
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "a": "fox"
+      }
+     },
+     "_source": false,
+     "highlight": {
+      "fields": {
+       "a": {
+        "type": "plain"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "b": "none"
+      }
+     },
+     "highlight": {
+      "fields": {
+       "a": {
+        "no_match_size": 20
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "b": "fox"
+      }
+     },
+     "_source": false,
+     "highlight": {
+      "fields": {
+       "a": {
+        "no_match_size": 20
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "char_filters",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "analysis": {
+       "char_filter": {
+        "mp": {
+         "type": "mapping",
+         "mappings": [
+          "& => and"
+         ]
+        },
+        "pr": {
+         "type": "pattern_replace",
+         "pattern": "(\\d+)-(?=\\d)",
+         "replacement": "$1"
+        }
+       },
+       "analyzer": {
+        "h": {
+         "tokenizer": "standard",
+         "char_filter": [
+          "html_strip"
+         ],
+         "filter": [
+          "lowercase"
+         ]
+        },
+        "mm": {
+         "tokenizer": "standard",
+         "char_filter": [
+          "mp"
+         ]
+        },
+        "p": {
+         "tokenizer": "standard",
+         "char_filter": [
+          "pr"
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_analyze",
+    "body": {
+     "analyzer": "h",
+     "text": "<b>Hi</b> you"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_analyze",
+    "body": {
+     "analyzer": "mm",
+     "text": "cats & dogs"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_analyze",
+    "body": {
+     "analyzer": "p",
+     "text": "12-34 ab"
+    }
+   }
+  ]
+ },
+ {
+  "name": "porter",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "analysis": {
+       "filter": {
+        "st": {
+         "type": "stemmer",
+         "language": "english"
+        },
+        "po": {
+         "type": "stemmer",
+         "language": "possessive_english"
+        }
+       },
+       "analyzer": {
+        "c": {
+         "tokenizer": "standard",
+         "filter": [
+          "lowercase",
+          "po",
+          "st"
+         ]
+        },
+        "d": {
+         "tokenizer": "standard",
+         "filter": [
+          "lowercase",
+          "porter_stem"
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_analyze",
+    "body": {
+     "analyzer": "english",
+     "text": "The runner's running foxes ponies happily relational caresses and flying hopping agreed plastered motoring conflated sized generalizations"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_analyze",
+    "body": {
+     "analyzer": "c",
+     "text": "The runner's running foxes ponies happily relational caresses and flying hopping agreed plastered motoring conflated sized generalizations"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_analyze",
+    "body": {
+     "analyzer": "d",
+     "text": "The runner's running foxes ponies happily relational caresses and flying hopping agreed plastered motoring conflated sized generalizations"
+    }
+   }
+  ]
+ },
+ {
+  "name": "shingles",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "analysis": {
+       "filter": {
+        "sh": {
+         "type": "shingle",
+         "min_shingle_size": 2,
+         "max_shingle_size": 2
+        }
+       },
+       "analyzer": {
+        "c": {
+         "tokenizer": "standard",
+         "filter": [
+          "lowercase",
+          "sh"
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_analyze",
+    "body": {
+     "analyzer": "c",
+     "text": "one two three"
+    }
+   }
+  ]
+ },
+ {
+  "name": "source_filter_params",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "a": {
+        "type": "text"
+       },
+       "o": {
+        "properties": {
+         "x": {
+          "type": "long"
+         },
+         "y": {
+          "type": "long"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "a": "q",
+      "o": {
+       "x": 1,
+       "y": 2
+      }
+     }
+    ]
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1?_source_includes=o.x"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1?_source=false"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_search?_source_excludes=o"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "_source": [
+      "o.*"
+     ],
+     "query": {
+      "match_all": {}
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_source/1"
+   }
+  ]
+ },
+ {
+  "name": "stored_fields",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "a": {
+        "type": "keyword",
+        "store": true
+       },
+       "b": {
+        "type": "long"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "a": "q",
+      "b": 5
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "stored_fields": [
+      "a"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "stored_fields": [
+      "b"
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1?stored_fields=a"
+   }
+  ]
+ },
+ {
+  "name": "explain_flag",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "b": {
+        "type": "long"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "b": 5
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "explain": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "timeout": "1s",
+     "query": {
+      "term": {
+       "b": 5
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "track_params",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "b": {
+        "type": "long"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "b": 5
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "b": 6
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "b": 7
+     }
+    ]
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_search?track_total_hits=2"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_search?track_total_hits=false"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_search?track_scores=true&sort=b:desc"
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_search?docvalue_fields=b&_source=false"
+   }
+  ]
+ },
+ {
+  "name": "fields_text",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "a": {
+        "type": "text"
+       },
+       "o": {
+        "properties": {
+         "x": {
+          "type": "long"
+         }
+        }
+       },
+       "d": {
+        "type": "date"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "a": "q r",
+      "o": {
+       "x": 1
+      },
+      "d": "2024-01-01"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "fields": [
+      "*"
+     ],
+     "_source": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "fields": [
+      "a",
+      "o.x"
+     ],
+     "_source": false
+    }
+   }
+  ]
+ },
+ {
+  "name": "sort_multi",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "g": {
+        "type": "keyword"
+       },
+       "v": {
+        "type": "long"
+       },
+       "b": {
+        "type": "boolean"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "g": "a",
+      "v": 2,
+      "b": true
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "g": "a",
+      "v": 1
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "v": 3,
+      "b": false
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      "g",
+      {
+       "v": "desc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      {
+       "g": {
+        "order": "desc",
+        "missing": "_first"
+       }
+      },
+      "_score"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      {
+       "b": "asc"
+      },
+      {
+       "_id": "desc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      {
+       "g": {
+        "order": "asc",
+        "missing": "b"
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "bool_mix",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "a": {
+        "type": "text"
+       },
+       "g": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "a": "red car",
+      "g": "x"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "a": "blue car",
+      "g": "y"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "a": "green"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "bool": {
+       "filter": {
+        "term": {
+         "g": "x"
+        }
+       },
+       "should": [
+        {
+         "match": {
+          "a": "car"
+         }
+        },
+        {
+         "match": {
+          "a": "blue"
+         }
+        }
+       ],
+       "minimum_should_match": "50%"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "bool": {
+       "must_not": {
+        "exists": {
+         "field": "g"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "boosting": {
+       "positive": {
+        "match": {
+         "a": "car"
+        }
+       },
+       "negative": {
+        "term": {
+         "g": "x"
+        }
+       },
+       "negative_boost": 0.5
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "fuzzy_options",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "a": {
+        "type": "text"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "a": "color colour"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "a": "colder"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "a": "other"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "fuzzy": {
+       "a": {
+        "value": "colur",
+        "fuzziness": 2,
+        "boost": 2
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "a": {
+        "query": "colr",
+        "fuzziness": "AUTO"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "a": {
+        "query": "colr othar",
+        "fuzziness": "AUTO",
+        "operator": "and"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "colr~1",
+       "default_field": "a"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "fuzzy": {
+       "a": {
+        "value": "colur",
+        "fuzziness": 2,
+        "max_expansions": 1
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "query_string_more",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "a": {
+        "type": "text"
+       },
+       "g": {
+        "type": "keyword"
+       },
+       "n": {
+        "type": "long"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "a": "red car",
+      "g": "X Y",
+      "n": 5
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "a": "blue car red",
+      "g": "Z",
+      "n": 7
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "a:red^3 blue",
+       "default_field": "a"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "\"red car\"~2",
+       "default_field": "a"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "red AND NOT blue",
+       "fields": [
+        "a^2"
+       ]
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "n:(5 OR 7) AND g:\"X Y\""
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "re?",
+       "default_field": "a"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "a:/r.d/"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "red\\:x",
+       "default_field": "a"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "query_string": {
+       "query": "red blue",
+       "default_field": "a",
+       "minimum_should_match": 2
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "cardinality_etc",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "v": {
+        "type": "long"
+       },
+       "w": {
+        "type": "double"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "v": 1,
+      "w": 2
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "v": 3,
+      "w": 1
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "v": 3,
+      "w": 4
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "a": {
+       "weighted_avg": {
+        "value": {
+         "field": "v"
+        },
+        "weight": {
+         "field": "w"
+        }
+       }
+      },
+      "b": {
+       "median_absolute_deviation": {
+        "field": "v"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "a": {
+       "avg": {
+        "field": "v",
+        "missing": 10
+       }
+      },
+      "s": {
+       "stats": {
+        "field": "none"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "m": {
+       "max": {
+        "field": "v"
+       }
+      },
+      "c": {
+       "value_count": {
+        "field": "w"
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "multi_terms",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "a": {
+        "type": "keyword"
+       },
+       "b": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "a": "x",
+      "b": "1"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "a": "x",
+      "b": "1"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "a": "y",
+      "b": "2"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "m": {
+       "multi_terms": {
+        "terms": [
+         {
+          "field": "a"
+         },
+         {
+          "field": "b"
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "composite_more",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "g": {
+        "type": "keyword"
+       },
+       "d": {
+        "type": "date"
+       },
+       "v": {
+        "type": "long"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "g": "a",
+      "d": "2024-01-03",
+      "v": 1
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "g": "b",
+      "d": "2024-01-20",
+      "v": 12
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "g": "a",
+      "d": "2024-02-03",
+      "v": 15
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "c": {
+       "composite": {
+        "sources": [
+         {
+          "m": {
+           "date_histogram": {
+            "field": "d",
+            "calendar_interval": "month"
+           }
+          }
+         },
+         {
+          "g": {
+           "terms": {
+            "field": "g"
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "c": {
+       "composite": {
+        "sources": [
+         {
+          "m": {
+           "date_histogram": {
+            "field": "d",
+            "calendar_interval": "month",
+            "format": "yyyy-MM"
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "c": {
+       "composite": {
+        "sources": [
+         {
+          "h": {
+           "histogram": {
+            "field": "v",
+            "interval": 10
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "bucket_scripts",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "g": {
+        "type": "keyword"
+       },
+       "v": {
+        "type": "long"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "g": "a",
+      "v": 1
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "g": "b",
+      "v": 12
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "g": "a",
+      "v": 15
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "t": {
+       "terms": {
+        "field": "g"
+       },
+       "aggs": {
+        "s": {
+         "sum": {
+          "field": "v"
+         }
+        },
+        "x": {
+         "bucket_script": {
+          "buckets_path": {
+           "a": "s",
+           "n": "_count"
+          },
+          "script": "params.a / params.n"
+         }
+        },
+        "f": {
+         "bucket_selector": {
+          "buckets_path": {
+           "a": "s"
+          },
+          "script": "params.a > 13"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "update_variants",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "a": {
+        "type": "text"
+       },
+       "n": {
+        "type": "long"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "a": "x",
+      "n": 1
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1",
+    "body": {
+     "doc": {
+      "n": 1
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1?_source=true",
+    "body": {
+     "doc": {
+      "n": 2
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1",
+    "body": {
+     "doc": {
+      "n": 2
+     },
+     "detect_noop": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/2",
+    "body": {
+     "doc": {
+      "n": 2
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/2?retry_on_conflict=2",
+    "body": {
+     "doc": {
+      "n": 2
+     },
+     "doc_as_upsert": true
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_update/1",
+    "body": {
+     "script": {
+      "source": "ctx._source.n += params.c",
+      "lang": "painless",
+      "params": {
+       "c": 4
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1"
+   }
+  ]
+ },
+ {
+  "name": "routing_join",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "_routing": {
+       "required": true
+      }
+     }
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1",
+    "body": {
+     "a": 1
+    }
+   },
+   {
+    "method": "PUT",
+    "path": "/${i1}/_doc/1?routing=x",
+    "body": {
+     "a": 1
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_doc/1?routing=x"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_refresh"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {}
+   }
+  ]
+ },
+ {
+  "name": "alias_field",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "real": {
+        "type": "keyword"
+       },
+       "al": {
+        "type": "alias",
+        "path": "real"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "real": "x"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "al": "x"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "t": {
+       "terms": {
+        "field": "al"
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "constant_kw",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "c": {
+        "type": "constant_keyword",
+        "value": "prod"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "a": 1
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "c": "prod"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "date_nanos",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "d": {
+        "type": "date_nanos"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "d": "2024-01-01T00:00:00.123456789Z"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      {
+       "d": "asc"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "scaled",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "p": {
+        "type": "scaled_float",
+        "scaling_factor": 100
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "p": 1.239
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "p": 5
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "p": 1.24
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      {
+       "p": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "a": {
+       "sum": {
+        "field": "p"
+       }
+      },
+      "t": {
+       "terms": {
+        "field": "p"
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "float_terms",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "p": {
+        "type": "float"
+       },
+       "h": {
+        "type": "half_float"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "p": 1.1,
+      "h": 0.1
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "p": 5,
+      "h": 2.2
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "p": 1.1
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "sort": [
+      {
+       "p": "asc"
+      }
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "a": {
+       "sum": {
+        "field": "p"
+       }
+      },
+      "t": {
+       "terms": {
+        "field": "p"
+       }
+      },
+      "h": {
+       "terms": {
+        "field": "h"
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "nested_agg_more",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "o": {
+        "type": "nested",
+        "properties": {
+         "k": {
+          "type": "keyword"
+         },
+         "p": {
+          "type": "long"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "o": [
+       {
+        "k": "a",
+        "p": 9
+       },
+       {
+        "k": "b",
+        "p": 1
+       }
+      ]
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "o": [
+       {
+        "k": "a",
+        "p": 5
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "n": {
+       "nested": {
+        "path": "o"
+       },
+       "aggs": {
+        "f": {
+         "filter": {
+          "term": {
+           "o.k": "a"
+          }
+         },
+         "aggs": {
+          "m": {
+           "max": {
+            "field": "o.p"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "nested": {
+       "path": "o",
+       "query": {
+        "match_all": {}
+       },
+       "inner_hits": {
+        "size": 1,
+        "sort": [
+         {
+          "o.p": "desc"
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "term": {
+       "o.k": "a"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "delete_by_query",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "v": {
+        "type": "long"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "v": 1
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "v": 2
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "3"
+      }
+     },
+     {
+      "v": 3
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_delete_by_query?refresh=true",
+    "body": {
+     "query": {
+      "range": {
+       "v": {
+        "gte": 2
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_count"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_count",
+    "body": {
+     "query": {
+      "term": {
+       "v": 1
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "index_info",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "settings": {
+      "index.number_of_shards": 1,
+      "index.refresh_interval": "5s"
+     },
+     "aliases": {
+      "${i1}-al": {}
+     },
+     "mappings": {
+      "properties": {
+       "a": {
+        "type": "text",
+        "analyzer": "standard",
+        "index_options": "docs",
+        "norms": false,
+        "similarity": "BM25",
+        "store": true,
+        "boost": 1.0
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "a": "x x y"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "a": "x"
+     }
+    ]
+   },
+   {
+    "method": "GET",
+    "path": "/${i1}/_mapping"
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "a": "x"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "norms_tf",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "a": {
+        "type": "text",
+        "norms": false
+       },
+       "b": {
+        "type": "text",
+        "index_options": "docs"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "a": "x x y",
+      "b": "x x y"
+     },
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "2"
+      }
+     },
+     {
+      "a": "x",
+      "b": "x"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "a": "x"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "b": "x"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "copy_to_mm",
+  "service": "opensearch",
+  "resources": {
+   "i1": "index"
+  },
+  "steps": [
+   {
+    "method": "PUT",
+    "path": "/${i1}",
+    "body": {
+     "mappings": {
+      "properties": {
+       "a": {
+        "type": "text",
+        "copy_to": "all"
+       },
+       "all": {
+        "type": "text"
+       }
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/_bulk?refresh=true",
+    "ndjson": [
+     {
+      "index": {
+       "_index": "${i1}",
+       "_id": "1"
+      }
+     },
+     {
+      "a": "red"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "query": {
+      "match": {
+       "all": "red"
+      }
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/${i1}/_search",
+    "body": {
+     "fields": [
+      "all"
+     ],
+     "_source": false
+    }
+   }
+  ]
+ }
+]
