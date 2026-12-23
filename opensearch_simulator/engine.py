@@ -239,6 +239,20 @@ def parse_date(value) -> int:
     return ms
 
 
+def java_order(names: list) -> list:
+    """The order in which a Java HashMap gives its string keys back."""
+    size = 16
+    while len(names) > size * 3 // 4:
+        size *= 2
+
+    def place(name: str) -> int:
+        code = 0
+        for unit in struct.unpack(f"<{len(name.encode('utf-16-le')) // 2}H", name.encode("utf-16-le")):
+            code = (code * 31 + unit) & 0xFFFFFFFF
+        return (code ^ (code >> 16)) & (size - 1)
+    return sorted(names, key=place)
+
+
 def spread(props: dict) -> dict:
     """Mapping properties with dotted names turned into objects, as the node keeps them: "a.b" -> a: {properties: {b}}."""
     out: dict = {}
@@ -354,7 +368,11 @@ class Index:
             return out
         head = {} if (self.dynamic is True or str(self.dynamic).lower() == "true") and not getattr(
             self, "dynamic_given", False) else {"dynamic": str(self.dynamic).lower()}
-        head.update(self.head)
+        head.update(copy.deepcopy(self.head))
+        for item in head.get("dynamic_templates") or []:
+            for rule in item.values():
+                if rule.get("match_mapping_type") == "*":
+                    rule.pop("match_mapping_type")            # the default is not shown
         return {**head, **({"properties": ordered(self.properties)} if self.properties else {})}
 
     def _dynamic(self, value, path: str = ""):
@@ -439,7 +457,7 @@ class Index:
                     text = str(value).lower() if isinstance(value, bool) else str(value)
                     if spec.get("normalizer"):
                         text = analysis.normalize(text, spec["normalizer"], self.analysis)
-                    if len(text) <= spec.get("ignore_above", 2 ** 31):
+                    if len(text.encode("utf-16-le", "surrogatepass")) // 2 <= spec.get("ignore_above", 2 ** 31):  # Java's length
                         sink["f"].setdefault(path, []).append(text)
                 elif kind in INTS:
                     if isinstance(value, bool):
@@ -497,7 +515,8 @@ class Index:
                 raise
             except (ValueError, OverflowError, TypeError, struct.error):
                 if str(spec.get("ignore_malformed", self.settings.get("mapping.ignore_malformed", False))).lower() == "true":
-                    ignored.add(path)
+                    if kind != "boolean":                     # a boolean is passed over without a trace (recorded)
+                        ignored.add(path)
                     return
                 shown = str(value).lower() if isinstance(value, bool) else str(value)
                 if kind == "date":
@@ -555,11 +574,11 @@ class Index:
                 values = value if isinstance(value, list) else [value]
                 if spec is not None and "null_value" in spec:
                     values = [spec["null_value"] if v is None else v for v in values]
+                if spec is None and str(dynamic).lower() == "strict":      # also for null
+                    raise Failure(400, "strict_dynamic_mapping_exception", "mapping set to strict, dynamic introduction "
+                                  f"of [{key}] within [{prefix.rstrip('.') or '_doc'}] is not allowed")
                 values = [v for v in values if v is not None]
                 for v in values:
-                    if spec is None and str(dynamic).lower() == "strict":
-                        raise Failure(400, "strict_dynamic_mapping_exception", "mapping set to strict, dynamic introduction "
-                                      f"of [{key}] within [{prefix.rstrip('.') or '_doc'}] is not allowed")
                     if spec is None and str(dynamic).lower() == "false":
                         break
                     if spec is not None and spec.get("_as") == "flat_object":
@@ -762,6 +781,11 @@ class Engine(More):
                     raise Failure(400, "json_parse_exception", "Unexpected character in the request body") from None
             if parts and not parts[0].startswith("_"):
                 index = self.indexes.get(parts[0])
+                if index is None and len(parts) > 1 and parts[1] in ("_search", "_count"):
+                    try:                                      # an alias, a pattern or a list: the first of its indexes
+                        index = next((ix for ix, _ in self._resolve(parts[0], params)), None)
+                    except Failure:
+                        index = None
             if params.get("refresh") not in (None, "", "true", "false", "wait_for"):
                 raise bad(f"Unknown value for refresh: [{params['refresh']}].")
             status, answer = self._route(method, parts, params, body, trailing)
@@ -1194,6 +1218,12 @@ class Engine(More):
                 if "template" not in tpl:
                     raise bad("Required [template]")
                 check_index_settings(flatten_settings((tpl.get("template") or {}).get("settings")))
+                self._check_version_settings((tpl.get("template") or {}).get("settings"))
+                try:
+                    self._check_version_mapping(((tpl.get("template") or {}).get("mappings") or {}).get("properties") or {})
+                except Failure as f:
+                    raise Failure(400, f.kind, f"Failed to parse mapping [_doc]: {f.reason}",
+                                  cause={"type": f.kind, "reason": f.reason}) from None
                 settings = (tpl.get("template") or {}).get("settings")
                 if isinstance(settings, dict):
                     def text(v):
@@ -1280,7 +1310,7 @@ class Engine(More):
             return self._scroll(method, parts, params, body or {})
         if head == "_search" and parts[1:2] == ["point_in_time"]:
             return self._pit_delete(method, parts, body or {})
-        if head == "_search" and method in ("GET", "POST"):
+        if head == "_search" and len(parts) == 1 and method in ("GET", "POST"):
             if (body or {}).get("pit") is not None:
                 return 200, self._pit_search(body, params)
             if params.get("scroll") is not None:
@@ -1401,7 +1431,8 @@ class Engine(More):
                 continue
             self._validate_query((search or {}).get("query"))
             try:
-                responses.append({**self._run_search(target, search or {}, {}), "status": 200})
+                lenient = {k: str(head[k]).lower() for k in ("ignore_unavailable", "allow_no_indices") if k in head}
+                responses.append({**self._run_search(target, search or {}, lenient), "status": 200})
             except Failure as f:
                 if f.kind == "parsing_exception":
                     raise                                   # a body that cannot be parsed fails the whole request
@@ -1439,7 +1470,6 @@ class Engine(More):
         query = source.get("query")
         if flt is not None:
             query = {"bool": {"must": [query or {"match_all": {}}], "filter": [flt]}}
-        target = self._auto(self._write_index(dest["index"]))
         create = dest.get("op_type") == "create"
         out = {"took": 1, "timed_out": False, "total": 0, "updated": 0, "created": 0, "deleted": 0, "batches": 0,
                "version_conflicts": 0, "noops": 0, "retries": {"bulk": 0, "search": 0}, "throttled_millis": 0,
@@ -1452,6 +1482,9 @@ class Engine(More):
         self._search(ix, search, {})
         keys = list(self._last_page)
         limit = body.get("max_docs", body.get("size"))
+        if not keys:                                          # nothing to copy: the target is not created (recorded)
+            return 200, out
+        target = self._auto(self._write_index(dest["index"]))
         external = str(dest.get("version_type", "internal")).startswith("external")
         for key in keys[:limit]:
             doc = ix.docs[key]
@@ -1665,7 +1698,8 @@ class Engine(More):
                     raise bad(f"Failed to parse value [{given['query.max_nested_depth']}] for setting "
                               "[index.query.max_nested_depth] must be >= 1")
                 if "number_of_shards" in given and ix.closed:   # closed: final; open: non dynamic, below (recorded)
-                    raise Failure(400, "settings_exception", f"final {ix.name} setting [index.number_of_shards], not updateable")
+                    raise Failure(400, "settings_exception" if self.major >= (3, 0) else "illegal_argument_exception",
+                                  f"final {ix.name} setting [index.number_of_shards], not updateable")
                 check_index_settings(given)
                 fixed = [k for k in given if k in ("number_of_shards", "codec", "routing_partition_size",
                                                    "derived_source.enabled")]
@@ -1687,6 +1721,8 @@ class Engine(More):
                 return 200, {"acknowledged": True, "shards_acknowledged": False, "indices": {}}
             if api == "_close":
                 ix.settings["verified_before_close"] = "true"
+            else:
+                ix.settings.pop("verified_before_close", None)
             ix.closed = api == "_close"
             return 200, ({"acknowledged": True, "shards_acknowledged": True, "indices": {ix.name: {"closed": True}}}
                          if ix.closed else {"acknowledged": True, "shards_acknowledged": True})
@@ -1735,6 +1771,7 @@ class Engine(More):
                 return 200, {name: {"mappings": ix.mapping()}}
             if method in ("PUT", "POST"):
                 self._check_types((body or {}).get("properties") or {}, self.major)
+                self._check_version_mapping((body or {}).get("properties") or {})
                 self._check_head(body or {})
                 self._merge_mapping(ix, (body or {}).get("properties") or {})
                 for key in ("_meta", "date_detection", "numeric_detection", "dynamic_templates"):
@@ -1753,7 +1790,7 @@ class Engine(More):
             return 200, {"_shards": {"total": shards * (1 + getattr(ix, "replicas", 1)), "successful": shards, "failed": 0}}
         if api == "_search" and parts[2:3] == ["point_in_time"] and method == "POST":
             return 200, self._pit_open(name, params)
-        if api == "_search" and method in ("GET", "POST"):
+        if api == "_search" and len(parts) == 2 and method in ("GET", "POST"):
             if (body or {}).get("pit") is not None and "id" not in (body["pit"] or {}):
                 raise bad("point int time id is not provided")
             if (body or {}).get("pit") is not None:
@@ -1885,12 +1922,7 @@ class Engine(More):
                     f"{n}: private index setting [index.{k.replace('index.', '', 1)}] can not be set explicitly;"
                     for n, k in enumerate(private, 1)))
         for source in (template.get("settings") or {}, body.get("settings") or {}):
-            flat = source.get("index", source) if isinstance(source, dict) else {}
-            for key in flat if isinstance(flat, dict) else {}:
-                if key.replace("index.", "", 1) == "derived_source.enabled" and self.major < (3, 0):
-                    hint = "did you mean [index.remote_store.enabled]?" if self.major < (2, 19) else \
-                        "did you mean any of [index.knn.derived_source.enabled, index.remote_store.enabled]?"
-                    raise bad(f"unknown setting [index.derived_source.enabled] {hint}")
+            self._check_version_settings(source)
         defs = {}
         for source in (template.get("settings") or {}, body.get("settings") or {}):
             flat = source.get("index", source) if isinstance(source, dict) else {}
@@ -1928,6 +1960,14 @@ class Engine(More):
                 extra = set(rule) - {"match", "unmatch", "path_match", "path_unmatch", "match_mapping_type", "match_pattern", "mapping"}
                 if extra:
                     raise NotSimulated(f"dynamic template option [{sorted(extra)[0]}] is not simulated")
+
+    def _check_version_settings(self, settings):
+        flat = settings.get("index", settings) if isinstance(settings, dict) else {}
+        for key in flat if isinstance(flat, dict) else {}:
+            if key.replace("index.", "", 1) == "derived_source.enabled" and self.major < (3, 0):
+                hint = "did you mean [index.remote_store.enabled]?" if self.major < (2, 19) else \
+                    "did you mean any of [index.knn.derived_source.enabled, index.remote_store.enabled]?"
+                raise bad(f"unknown setting [index.derived_source.enabled] {hint}")
 
     def _check_version_mapping(self, props: dict):
         """skip_list (3.2+, numbers and dates only): before, an unknown parameter."""
@@ -2175,6 +2215,8 @@ class Engine(More):
                "found": True}
         if doc.get("routing"):
             out["_routing"] = doc["routing"]
+        if doc.get("ignored"):
+            out["_ignored"] = doc["ignored"]
         source = self._source(doc["source"], self._source_spec(None, params))
         if params.get("stored_fields"):
             found = self._stored(ix, doc, params["stored_fields"].split(","))
@@ -2291,6 +2333,10 @@ class Engine(More):
                 continue
             try:
                 got = self._get(self.indexes[target], str(spec["_id"]), params)[1]
+                if got["found"] and spec.get("version") not in (None, got["_version"]):
+                    raise Failure(409, "version_conflict_engine_exception", f"[{spec['_id']}]: version conflict, current version "
+                                  f"[{got['_version']}] is different than the one provided [{spec['version']}]",
+                                  **{"index": target, "shard": "0", "index_uuid": "_na_"})
             except Failure as f:
                 rows.append({"_index": target, "_id": str(spec["_id"]), "error": f.body()["error"]})
                 continue
@@ -2349,6 +2395,9 @@ class Engine(More):
                 else:
                     raise bad(f"Malformed action/metadata line [{i}], expected one of [create, delete, index, update] "
                               f"but found [{action}]")
+                if out.get("result") == "noop":              # in a bulk also an update that changes nothing names its shard
+                    out = self._refreshed({**out, "_shards": {"total": 1 + getattr(self._need(index), "replicas", 1), "successful": 1,
+                                                              "failed": 0}}, params)
                 items.append({action: {**out, "status": status}})
             except Failure as f:
                 errors = True
@@ -2479,11 +2528,11 @@ class Engine(More):
         if isinstance(q, dict) and len(q) == 1 and isinstance(next(iter(q.values())), dict):
             (name, spec), = q.items()
             label = spec.get("_name")
-            if label is not None and not isinstance(label, dict):
+            if isinstance(label, str):
                 plain = {name: {k: v for k, v in spec.items() if k != "_name"}}
             else:
                 inner = next((k for k, v in spec.items() if isinstance(v, dict) and isinstance(v.get("_name"), str)), None) \
-                    if name in FIELD_OPTIONS else None
+                    if name in FIELD_OPTIONS or name == "range" else None
                 label = spec[inner]["_name"] if inner is not None else None
                 plain = {name: {**spec, inner: {k: v for k, v in spec[inner].items() if k != "_name"}}} if inner is not None else q
             if label is not None:
@@ -2692,7 +2741,7 @@ class Engine(More):
             return {}
         kind = spec["type"]
         if kind == "text":
-            return self._term_score(ix, field, str(value), True, boost)
+            return self._term_score(ix, field, str(value).lower() if isinstance(value, bool) else str(value), True, boost)
         if kind == "keyword" and spec.get("index") is False:  # found through its doc values: every match scores the same
             return {i: float32(boost) for i in self._term_score(ix, field, str(value), False, boost)}
         if kind == "keyword" and self.major >= (3, 0):       # 3.x: a term on a keyword scores its boost
@@ -2766,8 +2815,11 @@ class Engine(More):
             per = [self._fuzzy(ix, field, g[0], options, boost) for g in groups]
         else:
             per = [self._term_score(ix, field, g, True, boost) for g in groups]
-        need = len(per) if str(options.get("operator", "or")).lower() == "and" else \
-            self._minimum(options.get("minimum_should_match"), len(per), 1)
+        need = self._minimum(options.get("minimum_should_match"), len(per), 1)
+        if str(options.get("operator", "or")).lower() == "and":
+            if len(per) > 1 and self._minimum(options.get("minimum_should_match"), 0, 0) > 0:
+                return {}                                     # every word is required, so none is left to count (recorded)
+            need = len(per)
         out = {}
         for i in ix.docs:
             found = [p[i] for p in per if i in p]
@@ -2990,7 +3042,7 @@ class Engine(More):
         for key in body:
             if key not in known:
                 if key in ("suggest", "knn", "slice", "ext",
-                           "indices_boost", "profile", "runtime_mappings"):
+                           "indices_boost", "profile", "runtime_mappings", "derived"):
                     raise NotSimulated(f"search option [{key}] is not simulated")
                 raise Failure(400, "parsing_exception", f"Unknown key for a {self._kind(body[key])} in [{key}].", line=1, col=1)
         size = int(params.get("size", body.get("size", 10)))
@@ -3220,7 +3272,7 @@ class Engine(More):
                 marked = self._highlight(ix, doc, body["highlight"], body.get("query"))
                 if marked:
                     hit["highlight"] = marked
-            matched_names = [label for label, ids_ in named.items() if i in ids_]
+            matched_names = java_order([label for label, ids_ in named.items() if i in ids_])
             if matched_names:
                 hit["matched_queries"] = matched_names
             if not plain:
@@ -3271,8 +3323,8 @@ class Engine(More):
                     "max": max, "min": min}[str(opt.get("score_mode", "total")).lower()]
             top = [(i, float32(join(s * first_w, second[i] * second_w) if i in second else s * first_w), v)
                    for i, s, v in rows[:window]]
-            top.sort(key=lambda r: -r[1])
-            rows = top + rows[window:]
+            # the hits outside the window keep their place in the order, by their score times query_weight
+            rows = sorted(top + [(i, float32(s * first_w), v) for i, s, v in rows[window:]], key=lambda r: -r[1])
         return rows
 
     def _evaluate(self, ix: Index, doc_id: str, script: str, params: dict, score: float = 1.0):
@@ -3566,10 +3618,10 @@ class Engine(More):
                     if rule is None:
                         continue
                     if isinstance(rule, str):
-                        if field_spec.get("type") not in ("keyword", "ip"):
-                            raise bad(f"Aggregation [{name}] cannot support regular expression style include/exclude settings "
-                                      "as they can only be applied to string fields. Use an array of values for include/exclude "
-                                      "clauses", in_search=True)
+                        if field_spec.get("type") != "keyword":
+                            raise Failure(500, "aggregation_execution_exception", f"Aggregation [{name}] cannot support regular "
+                                          "expression style include/exclude settings as they can only be applied to string fields. "
+                                          "Use an array of values for include/exclude clauses", in_search=True)
                         rx = re.compile(re.sub(r"(?<!\\)[\^$]", lambda found: "\\" + found.group(), rule), re.S)
                         match = lambda k, rx=rx: rx.fullmatch(str(k)) is not None                    # noqa: E731
                     elif isinstance(rule, list):
@@ -3583,10 +3635,12 @@ class Engine(More):
 
                 def metric(k, by):
                     head = re.split(r"[.>\[]", by)[0]
-                    if not sub or head not in sub or ">" in by or "[" in by:
+                    if not sub or head not in sub or "[" in by:
                         raise NotSimulated(f"terms order by [{by}] is not simulated")
-                    got = self._aggs(ix, {head: sub[head]}, groups[k])[head]
-                    return got.get(by.split(".")[1]) if "." in by else got["value"] if "value" in got else got.get("doc_count")
+                    got = self._aggs(ix, {head: sub[head]}, groups[k])
+                    if ">" not in by and "." not in by and "value" not in got[head]:
+                        return got[head].get("doc_count")
+                    return self._at(got, by)
                 keys = self._ordered(sorted(groups), order, lambda k: len(groups[k]), metric)
                 keys = [k for k in keys if len(groups[k]) >= least]
                 size = opt.get("size", 10)
@@ -3619,7 +3673,7 @@ class Engine(More):
                 step, shift = float(opt["interval"]), float(opt.get("offset") or 0)
                 if not step > 0:                   # documented: the interval must be positive (a loop otherwise)
                     raise Failure(400, "illegal_argument_exception", f"interval must be positive, got: {step}", in_search=True)
-                place = lambda v: round(math.floor((float(v) - shift) / step) * step + shift, 10)   # noqa: E731
+                place = lambda v: math.floor((float(v) - shift) / step)            # noqa: E731  the number of the bucket
                 groups = {}
                 hard = opt.get("hard_bounds") or {}
                 for i, v in pairs:
@@ -3636,11 +3690,12 @@ class Engine(More):
                 if groups or ends:
                     key, top = min(list(groups) + ends), max(list(groups) + ends)
                     if opt.get("min_doc_count", 0) == 0:
-                        self._too_many(int((top - key) / step) + 1)
-                    while key <= top + 1e-9:
-                        if groups.get(key) or opt.get("min_doc_count", 0) == 0:
-                            rows.append(bucket(groups.get(key, []), key=key))
-                        key = round(key + step, 10)
+                        self._too_many(top - key + 1)
+                    wanted = range(key, top + 1) if opt.get("min_doc_count", 0) == 0 else sorted(groups)
+                    for n in wanted:
+                        at = n * step + shift
+                        shown = {"key_as_string": fv.java_double(at)} if field_spec.get("_as") == "unsigned_long" else {}
+                        rows.append(bucket(groups.get(n, []), **shown, key=at))
                 rows = [r for r in rows if r["doc_count"] >= opt.get("min_doc_count", 0)]
                 rows = self._parents(rows, sub)
                 out[name] = {"buckets": self._keyed(self._order_rows(rows, opt.get("order")), opt, "key", True)}

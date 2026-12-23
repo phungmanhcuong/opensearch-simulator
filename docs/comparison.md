@@ -7,22 +7,27 @@ Every scenario is a list of requests. It was run once on real OpenSearch (versio
 - **result**: the response body is the same: documents, totals, sort values, aggregations, and `_score` to five significant digits (timings, node and index ids aside);
 - a **scenario agrees** when every one of its steps agrees on both.
 
-The engine was corrected on each file after its first run on it, except the held-out files: those were scored once and the engine was not changed afterwards. The first-run column is what to expect on requests nobody has recorded yet.
+The engine was corrected on each file after its first run on it. The first-run column is what to expect on requests nobody has recorded yet.
 
 | File | Scenarios | Requests | First run: scenarios | First run: outcome | First run: result | Now: scenarios | Now: outcome | Now: result |
 |---|---|---|---|---|---|---|---|---|
 | Base set (hand-written; the engine was built on it) | 11 | 108 | 4 of 11 | 100.0% | 77.8% | 11 of 11 | 100.0% | 100.0% |
-| 0.2.0 features (hand-written; first run = before the features existed) | 11 | 296 | 3 of 11 | 99.3% | 90.5% | 9 of 11 | 99.3% | 99.0% |
-| Round 1a (written by Gemini) | 40 | 255 | 12 of 40 | 100.0% | 68.6% | 39 of 40 | 100.0% | 99.6% |
-| Round 1b (written by Gemini) | 39 | 230 | 22 of 39 | 98.7% | 90.9% | 37 of 39 | 100.0% | 99.1% |
-| 0.2.0 round a (written by Gemini) | 39 | 346 | 30 of 39 | 100.0% | 97.1% | 36 of 39 | 100.0% | 99.1% |
-| 0.2.0 round b (written by Gemini) | 40 | 205 | 22 of 40 | 100.0% | 87.3% | 35 of 40 | 100.0% | 97.6% |
-| Held-out of 0.1.0 (first run = its one held-out score; corrected for 0.2.0) | 40 | 261 | 19 of 40 | 99.6% | 85.1% | 37 of 40 | 99.6% | 97.7% |
-| Held-out for 0.2.0 (written by Gemini, scored once) | 40 | 283 | 21 of 40 | 100.0% | 89.4% | 36 of 40 | 100.0% | 98.2% |
+| 0.2.0 features (hand-written; first run = before the features existed) | 11 | 296 | 3 of 11 | 99.3% | 90.5% | 11 of 11 | 100.0% | 100.0% |
+| Round 1a (written by Gemini) | 40 | 255 | 12 of 40 | 100.0% | 68.6% | 40 of 40 | 100.0% | 100.0% |
+| Round 1b (written by Gemini) | 39 | 230 | 22 of 39 | 98.7% | 90.9% | 39 of 39 | 100.0% | 100.0% |
+| 0.2.0 round a (written by Gemini) | 39 | 346 | 30 of 39 | 100.0% | 97.1% | 39 of 39 | 100.0% | 100.0% |
+| 0.2.0 round b (written by Gemini) | 40 | 205 | 22 of 40 | 100.0% | 87.3% | 39 of 40 | 100.0% | 99.5% |
+| Held-out of 0.1.0 (first run = its one held-out score; corrected for 0.2.0) | 40 | 261 | 19 of 40 | 99.6% | 85.1% | 40 of 40 | 100.0% | 100.0% |
+| Held-out for 0.2.0 (written by Gemini, scored once) | 40 | 283 | 21 of 40 | 100.0% | 89.4% | 38 of 40 | 99.6% | 98.9% |
 | 0.2.0 more features (hand-written; first run = before they existed) | 4 | 134 | 0 of 4 | 99.3% | 94.8% | 4 of 4 | 100.0% | 100.0% |
-| 0.3.0 version round 1a: scoring and aggregations across versions (Gemini) | 39 | 201 | 21 of 39 | 94.0% | 82.1% | 37 of 39 | 100.0% | 98.5% |
+| 0.3.0 version round 1a: scoring and aggregations across versions (Gemini) | 39 | 201 | 21 of 39 | 94.0% | 82.1% | 37 of 39 | 99.0% | 98.5% |
 | 0.3.0 version round 1b: mappings, settings and errors across versions (Gemini) | 36 | 180 | 11 of 36 | 73.3% | 65.0% | 36 of 36 | 100.0% | 100.0% |
-| 0.3.0 version round 2a: writes and index management across versions (Gemini) | 38 | 291 | 16 of 38 | 93.8% | 83.2% | 34 of 38 | 97.9% | 95.9% |
-| 0.3.0 held-out (Gemini; scored once, engine frozen at ee04014) | 37 | 238 | 25 of 37 | 98.7% | 91.6% | 25 of 37 | 98.7% | 91.6% |
+| 0.3.0 version round 2a: writes and index management across versions (Gemini) | 38 | 291 | 16 of 38 | 93.8% | 83.2% | 35 of 38 | 99.0% | 97.9% |
+| 0.3.0 file (Gemini; first run with the engine frozen at ee04014) | 37 | 238 | 25 of 37 | 98.7% | 91.6% | 35 of 37 | 100.0% | 98.3% |
+| 0.4.0 file (Gemini; first run on the frozen 0.4.0) | 27 | 217 | 13 of 27 | 88.9% | 76.0% | 26 of 27 | 100.0% | 99.5% |
+| 0.5.0: every entry of the limits page, as requests (first run = 0.4.1) | 44 | 184 | 13 of 44 | 82.1% | 66.3% | 37 of 44 | 95.7% | 93.5% |
+| 0.5.0: options that everyday requests use (first run = 0.4.1) | 42 | 210 | 6 of 42 | 87.1% | 56.2% | 34 of 42 | 95.7% | 93.8% |
+| 0.5.0 second file (hand-written after the code, same features; first run on code that had not seen it) | 24 | 167 | 15 of 24 | 96.4% | 92.8% | 24 of 24 | 100.0% | 100.0% |
+| 0.4.0 features (hand-written; first run = before they existed) | 1 | 11 | - | - | - | 1 of 1 | 100.0% | 100.0% |
 
 No other emulator is compared here: the usual alternative is a real OpenSearch container.

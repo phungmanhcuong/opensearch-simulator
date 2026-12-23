@@ -32,14 +32,14 @@ the documentation: every response in the test suite was recorded from a real Ope
 | 🔢 **Pick the version** | `Simulator(version="2.18" \| "2.19" \| "3.10")`: scores, errors and defaults of that version ([versions](docs/versions.md)) |
 | 📐 **Real BM25 scores** | Term statistics, field lengths as Lucene stores them, boosts, `bool` sums: the same `_score` and order |
 | 🧩 **Query DSL and aggregations** | `match`, `term`, `range`, `bool`, `multi_match`, `query_string`, `nested`, `function_score`, fuzzy and prefix queries; `terms`, `date_histogram`, `composite`, `top_hits`, percentiles and pipeline aggregations |
-| 🔤 **Analysis** | Custom analyzers, normalizers, `edge_ngram` for autocomplete, stop words, `asciifolding`; `_analyze` |
+| 🔤 **Analysis** | Custom analyzers, normalizers, `edge_ngram` for autocomplete, stop words, `asciifolding`, English stemming, synonyms, character filters; `_analyze` |
 | 🗂️ **What applications set up** | Aliases with filters and write indexes, index templates, `_reindex`, `_bulk`, scroll, point in time, `_msearch`, highlighting, scripted updates, compare-and-set |
-| 🚫 **Says what it lacks** | An API, query, aggregation or field type outside its scope raises `NotSimulated` (HTTP 501) with its name |
+| 🚫 **Says what it lacks** | An API, query, aggregation, field type or option outside its scope raises `NotSimulated` (HTTP 501) with its name |
 
 ## Installation
 
 ```bash
-pip install "opensearch-simulator @ git+https://github.com/phungmanhcuong/opensearch-simulator@v0.4.0"
+pip install "opensearch-simulator @ git+https://github.com/phungmanhcuong/opensearch-simulator@v0.5.0"
 ```
 
 Python 3.10+. No dependencies.
@@ -114,17 +114,17 @@ Details: [how it works](docs/how-it-works.md) and [what real OpenSearch does](do
 ## How close is it to real OpenSearch?
 
 <!-- scores -->
-Held-out scenarios (37 scenarios, 238 requests; the engine was frozen before they were written and not changed after):
+Files the code had not seen, against real OpenSearch 3.10. The first run is what to expect on requests nobody has recorded yet; what a file found was fixed after its first run:
 
-| | opensearch-simulator |
-|---|---|
-| Scenarios that agree with real OpenSearch | 25 of 37 |
-| Requests with the same outcome (success, or the same error) | 98.7% |
-| Requests with the same outcome and the same result | 91.6% |
+| File | First run: scenarios that agree | Requests with the same outcome | With the same outcome and result | Now |
+|---|---|---|---|---|
+| 0.3.0 file (Gemini; first run with the engine frozen at ee04014) | 25 of 37 | 98.7% | 91.6% | 35 of 37 |
+| 0.4.0 file (Gemini; first run on the frozen 0.4.0) | 13 of 27 | 88.9% | 76.0% | 26 of 27 |
+| 0.5.0 second file (hand-written after the code, same features; first run on code that had not seen it) | 15 of 24 | 96.4% | 92.8% | 24 of 24 |
 <!-- /scores -->
 
 > [!NOTE]
-> On held-out files written to break it, version 0.1.0 agreed on 22 of 40 scenarios, 0.2.0 on 31 of 40, and 0.3.0 on 25 to 27 of 37 (OpenSearch 3.10, 2.18 and 2.19), with 98.3% to 98.7% of the single requests answered with the same status. Not simulated: scripts in searches, suggesters, geo, k-NN, stemmers and synonyms, cluster administration; scores of n-gram fields and of prefix, fuzzy and query-string queries are approximate. See [limits](docs/limits.md).
+> The first run is the honest number: a scenario counts only when every request in it agrees. Not simulated: suggesters, geo, k-NN, scripts beyond one expression, cluster administration; an option that is not simulated is refused instead of ignored. See [limits](docs/limits.md).
 
 ## Documentation
 
@@ -140,6 +140,7 @@ Held-out scenarios (37 scenarios, 238 requests; the engine was frozen before the
 | [Comparison](docs/comparison.md) | Agreement with real OpenSearch, per scenario file, first run and now |
 | [Real findings](docs/real-findings.md) | Behaviours of real OpenSearch the recordings showed |
 | [Limits](docs/limits.md) | What is not simulated or only approximate |
+| [Stories](docs/stories.md) | Every test, as Given / When / Then: what the simulator is checked to do |
 | [Related projects](docs/related.md) | elasticmock, openmock and real nodes in containers, and what was learned from them |
 
 ## Contributing

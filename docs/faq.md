@@ -14,9 +14,9 @@ the last digit. With several shards a real cluster scores per shard: the simulat
 
 Yes, over HTTP: `OpenSearch(sim.url)`. The async client works too, since it is only HTTP.
 
-## k-NN, ip fields, ingest pipelines?
+## k-NN, geo fields, ingest pipelines?
 
-Not simulated ([limits](limits.md)). `ip` fields were recorded on real nodes on 2026-12-07 and are planned.
+Not simulated ([limits](limits.md)). `ip` fields are simulated since 0.5.0.
 
 ## Can tests run in parallel?
 

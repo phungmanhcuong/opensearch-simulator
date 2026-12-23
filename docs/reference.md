@@ -25,58 +25,76 @@
 ## Mappings
 
 `text`, `keyword`, `long`, `integer`, `short`, `byte`, `float`, `double`, `half_float`, `scaled_float`, `boolean`,
-`date`, objects, `nested`, multi-fields, field names with dots. Dynamic mapping as on a real node: strings become
+`date`, `ip`, objects, `nested`, `wildcard`, `match_only_text`, `unsigned_long`, `flat_object`, multi-fields, field names with dots. Dynamic mapping as on a real node: strings become
 `text` with a `keyword` sub-field, ISO dates become `date`, numbers `long` or `float`.
 
 Mapping parameters: `index`, `doc_values`, `null_value`, `copy_to`, `enabled`, `coerce`, `ignore_above`, `dynamic`
-(`true`, `false`, `strict`, also inside objects), `analyzer`, `search_analyzer`, `normalizer`.
+(`true`, `false`, `strict`, also inside objects), `analyzer`, `search_analyzer`, `normalizer`, `format` of dates (named
+formats and patterns, `||` between several), `ignore_malformed` (`_ignored` in the hit), `store`, `norms`, `index_options`.
+
+Of the mapping itself: `dynamic_templates` (`match`, `unmatch`, `path_match`, `path_unmatch`, `match_mapping_type`,
+`match_pattern`, `{name}`, `{dynamic_type}`), `date_detection`, `numeric_detection`, `_source` (`enabled`, `includes`,
+`excludes`), `_routing.required`, `_meta`. A parameter that is not simulated is refused by name.
 
 ## Analysis
 
 | | |
 |---|---|
-| Built-in analyzers | `standard`, `simple`, `whitespace`, `keyword`, `stop` |
+| Built-in analyzers | `standard`, `simple`, `whitespace`, `keyword`, `stop`, `english` |
 | Custom analyzers | `settings.analysis.analyzer` with a tokenizer (`standard`, `whitespace`, `keyword`, `letter`, `lowercase`) and token filters |
-| Token filters | `lowercase`, `uppercase`, `asciifolding`, `trim`, `stop` (English or your own words), `edge_ngram`, `ngram`, `reverse`, `truncate`, `unique`, `length`; your own under `settings.analysis.filter` |
+| Token filters | `lowercase`, `uppercase`, `asciifolding`, `trim`, `stop` (English or your own words), `edge_ngram`, `ngram`, `reverse`, `truncate`, `unique`, `length`, `porter_stem`, `stemmer` (English), `synonym` and `synonym_graph` (single words); your own under `settings.analysis.filter` |
+| Character filters | `html_strip`, `mapping`, `pattern_replace`; offsets point into the original text |
 | Normalizers | `settings.analysis.normalizer` with `lowercase`, `uppercase`, `asciifolding`, `trim`: applied when a keyword is indexed and to `term`, `terms`, `prefix`, `wildcard` and `match` queries on it |
 | `_analyze` | `analyzer`, `field`, `normalizer`, or `tokenizer` with `filter`; offsets, positions and token types as a node gives them |
 
-Stemmers, synonyms, language analyzers and character filters are not simulated.
+Other language analyzers, `shingle` and synonyms of several words are not simulated.
 
 ## Query DSL
 
 `match_all`, `match_none`, `match` (operator, `minimum_should_match` in every form, boost, `fuzziness`, `analyzer`),
-`match_phrase`, `match_phrase_prefix`, `match_bool_prefix`, `multi_match` (best fields, boosts, field patterns),
+`match_phrase` and `match_phrase_prefix` (with `slop`), `match_bool_prefix`, `multi_match` (every type but
+`cross_fields`; boosts, field patterns, `tie_breaker`),
 `term`, `terms`, `terms_set`, `range` (numbers, keywords, dates with rounding to the unit written and date math such
-as `2024-01-15||+1M/d` and `now-7d/d`), `exists`, `ids`, `prefix`, `wildcard`, `regexp`, `fuzzy`, `bool` (`must`,
+as `2024-01-15||+1M/d` and `now-7d/d`, `format`, `time_zone`), `exists`, `ids`, `prefix`, `wildcard`, `regexp`, `fuzzy`, `bool` (`must`,
 `should`, `filter`, `must_not`, `minimum_should_match`, boost), `constant_score`, `dis_max`, `nested` (with
 `score_mode` and `inner_hits`), `query_string` and `simple_query_string` (operators, field prefixes, ranges, phrases,
-wildcards, `_exists_`, `default_operator`, default fields), `function_score` (`weight`, `field_value_factor` with
-every modifier, functions with filters, `score_mode`, `boost_mode`, `max_boost`, `min_score`).
+wildcards, `_exists_`, `^boost`, `~fuzzy`, `~slop`, `/regex/`, `default_operator`, default fields), `boosting`, `script`,
+`script_score`, `function_score` (`weight`, `field_value_factor` with
+every modifier, `gauss`, `exp` and `linear` decay, functions with filters, `score_mode`, `boost_mode`, `max_boost`, `min_score`). A `term` or `range` on an `ip` field takes addresses and networks (`10.0.0.0/8`). Clauses take a
+`_name`, shown in `matched_queries`. Scores are those of a real node, also for prefixes, fuzzy terms, n-grams and phrases.
 
 ## Search options
 
-`size`, `from`, `sort` (fields, `order`, `missing`, `unmapped_type`, `_score`, `_doc`), `search_after`, `_source`
+`size`, `from`, `sort` (fields, `order`, `missing`, `unmapped_type`, `mode`, `nested` with a filter, `_score`, `_doc`,
+`_script`), `search_after`, `_source`
 filtering (body and URL, wildcards), `track_total_hits`, `track_scores`, `min_score`, `post_filter`,
-`terminate_after`, `collapse`, `docvalue_fields`, `fields`, `highlight` (`pre_tags`, `post_tags`, fields), `version`,
+`terminate_after`, `collapse`, `docvalue_fields`, `fields`, `stored_fields`, `script_fields`, `rescore`,
+`highlight` (the `unified` highlighter: passages of `fragment_size` by sentence, `number_of_fragments`, `no_match_size`,
+`order`, `highlight_query`, `require_field_match`, tags; a phrase is marked as a phrase), `version`,
 `seq_no_primary_term`, `scroll`, `pit`. In the URL: `q`, `df`, `default_operator`, `sort`, `size`, `from`,
 `_source`, `rest_total_hits_as_int`, `typed_keys`, `filter_path`; an unknown parameter is refused as a node refuses
 it.
 
 ## Aggregations
 
-Buckets: `terms` (size, order, also by a metric, `missing`), `range`, `histogram`, `date_histogram`
-(`calendar_interval`, `fixed_interval`, `format`, `min_doc_count`), `date_range`, `filter`, `filters`, `missing`,
-`global`, `nested`, `reverse_nested`, `composite` (terms sources, `after`). Metrics: `avg`, `sum`, `min`, `max`,
-`stats`, `extended_stats`, `value_count`, `cardinality`, `percentiles`, `percentile_ranks`, `top_hits`. Pipelines:
-`bucket_sort`, `sum_bucket`, `avg_bucket`, `max_bucket`, `min_bucket`. All with sub-aggregations.
+Buckets: `terms` (size, order, also by a metric or several keys, `missing`, `include`, `exclude`,
+`min_doc_count`), `range`, `ip_range`, `histogram` (`offset`, `extended_bounds`, `hard_bounds`), `date_histogram`
+(`calendar_interval`, `fixed_interval`, `format`, `min_doc_count`, `time_zone`, `offset`, `extended_bounds`), `date_range`, `filter`, `filters`, `missing`,
+`global`, `nested`, `reverse_nested`, `composite` (terms, histogram and date_histogram sources, `missing_bucket`, `after`). Metrics: `avg`, `sum`, `min`, `max`,
+`stats`, `extended_stats`, `value_count`, `cardinality`, `percentiles`, `percentile_ranks`, `weighted_avg`, `top_hits`. Pipelines:
+`bucket_sort`, `sum_bucket`, `avg_bucket`, `max_bucket`, `min_bucket`, `cumulative_sum`, `derivative`,
+`bucket_script`, `bucket_selector`, with `gap_policy`. All with sub-aggregations, `keyed` and `meta`; more than 65,535 buckets are
+`too_many_buckets_exception`, as on a node.
 
 ## Scripts
 
 A subset of Painless for `_update`, `_bulk` updates and `_update_by_query`: assignments to `ctx._source` fields,
 `+=` and the other compound assignments, `params`, `ctx._source.remove('f')`, list `add` / `remove` / `contains`,
-`ctx.op = 'delete'` or `'noop'`, `if` / `else`. Scripts in searches (`script` query, `script_fields`, `script_score`,
-script sorts) are not simulated.
+`ctx.op = 'delete'` or `'noop'`, `if` / `else`.
+
+In searches (`script` query, `script_fields`, `script_score`, `_script` sorts, `bucket_script`, `bucket_selector`) one
+expression: `doc['f'].value`, `.size()`, `.empty`, `params`, `_score`, arithmetic with Java's rules (whole numbers divide to whole
+numbers), comparisons, `&&`, `||`, `!`, `? :`, `Math.*`, string `+`. Anything else raises `NotSimulated`.
 
 ## Errors
 

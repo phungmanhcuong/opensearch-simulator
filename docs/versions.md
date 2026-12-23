@@ -54,26 +54,21 @@ Each file was scored once on every version before the fixes it led to; that firs
 | File | 2.18 first / now | 2.19 first / now | 3.10 first / now |
 |---|---|---|---|
 | base (11) | 10 / 11 | 10 / 11 | 4 / 11 |
-| features_0_2 (11) | 6 / 9 | 7 / 9 | 3 / 9 |
-| gemini_r1a (40) | 39 / 39 | 39 / 39 | 12 / 39 |
-| gemini_r1b (39) | 34 / 37 | 34 / 37 | 22 / 37 |
-| gemini_r2a (39) | 31 / 36 | 32 / 36 | 30 / 36 |
-| gemini_r2b (40) | 33 / 34 | 33 / 34 | 22 / 35 |
-| holdout_a (40) | 36 / 37 | 37 / 37 | 19 / 37 |
-| holdout_b (40) | 33 / 36 | 34 / 36 | 21 / 36 |
+| features_0_2 (11) | 6 / 11 | 7 / 11 | 3 / 11 |
+| gemini_r1a (40) | 39 / 40 | 39 / 40 | 12 / 40 |
+| gemini_r1b (39) | 34 / 39 | 34 / 39 | 22 / 39 |
+| gemini_r2a (39) | 31 / 39 | 32 / 39 | 30 / 39 |
+| gemini_r2b (40) | 33 / 38 | 33 / 38 | 22 / 39 |
+| holdout_a (40) | 36 / 40 | 37 / 40 | 19 / 40 |
+| holdout_b (40) | 33 / 38 | 34 / 38 | 21 / 38 |
 | more_0_2 (4) | 3 / 4 | 3 / 4 | 0 / 4 |
-| p4_os_r1a (39) | 21 / 37 | 22 / 38 | 21 / 37 |
+| p4_os_r1a (39) | 21 / 38 | 22 / 38 | 21 / 37 |
 | p4_os_r1b (36) | 10 / 36 | 10 / 36 | 11 / 36 |
-| p4_os_r2a (38) | 16 / 34 | 16 / 34 | 16 / 34 |
+| p4_os_r2a (38) | 16 / 36 | 16 / 36 | 16 / 35 |
+| p4_os_h1 (37) | 26 / 36 | 27 / 36 | 25 / 35 |
+| holdout_r5 (27) | 11 / 26 | 11 / 26 | 13 / 26 |
+| limits_0_5 (44) | 14 / 37 | 15 / 37 | 13 / 37 |
+| everyday_0_5 (42) | 6 / 34 | 6 / 34 | 6 / 34 |
+| second_0_5 (24) | 15 / 24 | 15 / 24 | 15 / 24 |
 
-## Held-out file
-
-37 scenarios no fix had seen, recorded on all three versions and scored once with the engine frozen (ee04014):
-
-| Version | Scenarios that agree | Requests with the same outcome | Same answer |
-|---|---|---|---|
-| 2.18 | 26 of 37 | 98.3% | 92.4% |
-| 2.19 | 27 of 37 | 98.3% | 93.3% |
-| 3.10 | 25 of 37 | 98.7% | 91.6% |
-
-The misses are listed in [limits](limits.md). Fixes made after that score do not change these numbers.
+What still differs is listed in [limits](limits.md).

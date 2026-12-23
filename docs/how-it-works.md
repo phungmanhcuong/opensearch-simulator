@@ -23,8 +23,8 @@ A `bool` query adds the scores of its `must` and matching `should` clauses; `fil
 3. `tests/test_real.py` sends every scenario to a fresh simulator and compares status, body and scores.
 
 Scenario files named `gemini_*` and `holdout_*` were written by Google Gemini, asked for cases an emulator is likely
-to get wrong. Each was scored once before the engine was changed for it; the held-out file was scored once and the
-engine was not changed afterwards.
+to get wrong. Each was scored once before the engine was changed for it; that first run is kept in the
+[comparison](comparison.md).
 
 ## The code
 
@@ -32,6 +32,10 @@ engine was not changed afterwards.
 |---|---|
 | `opensearch_simulator/engine.py` | Indexes, mappings, documents, routing of requests, the core queries, BM25, sorting, the basic aggregations |
 | `opensearch_simulator/more.py` | `query_string`, prefix and fuzzy queries, `nested`, `function_score`, the other aggregations, highlighting, scroll and point in time, scripted updates |
+| `opensearch_simulator/analysis.py`, `stemming.py` | Analyzers, token and character filters, the English stemmer |
+| `opensearch_simulator/highlighting.py` | The unified highlighter: sentences, passages, their scores |
+| `opensearch_simulator/expressions.py` | Scripts in searches: one Painless expression, evaluated without `eval` |
+| `opensearch_simulator/values.py` | Addresses, networks, date formats, time zones, numbers as Java prints them |
 | `opensearch_simulator/analysis.py` | Tokenizers, token filters, custom analyzers and normalizers |
 | `opensearch_simulator/errors.py` | `NotSimulated`, and the error bodies of a node |
 | `opensearch_simulator/server.py` | The local HTTP server |

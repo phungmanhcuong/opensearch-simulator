@@ -625,6 +625,9 @@ class More:
             weight, boost = float(spec["negative_boost"]), float(spec.get("boost", 1.0))
             return {i: float32((float32(s * weight) if i in less else s) * boost) for i, s in good.items()}
         if name in ("script", "script_score"):
+            if name == "script_score" and isinstance(spec.get("script"), str):
+                raise Failure(400, "x_content_parse_exception", "[1:1] [script_score] script doesn't support values of type: "
+                                                                "VALUE_STRING")
             script, params = self._script_parts(spec.get("script") or {})
             boost = float(spec.get("boost", 1.0))
             if name == "script":
@@ -957,6 +960,8 @@ class More:
                 return {"buckets": dict(zip(list(given) + ([other] if other else []), rows))}
             return {"buckets": rows}
         if kind == "top_hits":
+            if getattr(ix, "parent", None) is not None:
+                raise NotSimulated("top_hits inside a nested aggregation is not simulated")
             body = {"query": {"ids": {"values": [ix.docs[i].get("_id", i) for i in ids]}}, "size": opt.get("size", 3)}
             for key in opt:
                 if key not in ("size", "highlight"):
@@ -1314,6 +1319,8 @@ class More:
                        if b["doc_count"] or gaps != "skip"]            # gap_policy skip: empty buckets are left out
             for b in buckets:
                 v = b["doc_count"] if metric in ("", "_count") else More._at(b, metric)
+                if v is None and gaps == "insert_zeros":
+                    v = 0
                 if v is not None:
                     values.append(float(v))
             if kind == "sum_bucket":
@@ -1333,11 +1340,17 @@ class More:
             opt = spec.get("bucket_sort")
             if opt is None:
                 continue
+            asked = [item if isinstance(item, str) else next(iter(item)) for item in opt.get("sort") or []]
+            if asked and opt.get("gap_policy", "skip") == "skip":  # a bucket without any of the sort values is left out
+                rows = [b for b in rows if any(More._at(b, p) is not None and (b["doc_count"] or p in ("_count", "_key"))
+                                               for p in asked)]
             for item in reversed(opt.get("sort") or []):
                 (path, way), = (item if isinstance(item, dict) else {item: "asc"}).items()
                 way = way.get("order", "asc") if isinstance(way, dict) else way
                 def value(b, path=path):
                     v = More._at(b, path)
+                    if v is None and opt.get("gap_policy") == "insert_zeros":
+                        v = 0
                     return (v is None, v if v is not None else 0)
                 rows = sorted(rows, key=value, reverse=way == "desc")
             start = opt.get("from", 0)
@@ -1488,6 +1501,8 @@ class More:
                         rows = [(t, start, end, position) for t, start, end, _, position in analysis.analyze(text, name, ix.analysis)]
                     marks.append(self._marks(rows, looked))
                 if any(marks):
+                    if opt.get("type", "unified") not in ("unified", "plain"):
+                        raise NotSimulated(f"highlighter type [{opt['type']}] is not simulated")
                     if opt.get("type", "unified") != "unified" and number and any(len(t) > size for t in texts):
                         raise NotSimulated(f"highlighter [{opt['type']}] on a text longer than fragment_size is not simulated")
                     out[field] = highlighting.passages(texts, marks, size, number, pre, post, opt.get("order") == "score")

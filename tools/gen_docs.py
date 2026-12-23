@@ -21,20 +21,13 @@ def pct(x) -> str:
 
 
 def block() -> str:
-    held = [f for f in D["files"] if f["held_out"]]
-    if not held:
-        return "<!-- scores -->\n<!-- /scores -->"
-    n, steps = sum(f["scenarios"] for f in held), sum(f["steps"] for f in held)
-    agree = sum(f["agree"] for f in held)
-    outcome = sum(f["outcome"] * f["steps"] for f in held) / steps
-    values = sum(f["values"] * f["steps"] for f in held) / steps
+    rows = [f"| {f['label']} | {f['first']['agree']} of {f['scenarios']} | {pct(f['first']['outcome'])} | "
+            f"{pct(f['first']['values'])} | {f['agree']} of {f['scenarios']} |" for f in D["files"] if f.get("unseen")]
     return "\n".join([
-        "<!-- scores -->",
-        f"Held-out scenarios ({n} scenarios, {steps} {UNIT}; the engine was frozen before they were written and not "
-        "changed after):", "", f"| | {NAME} |", "|---|---|",
-        f"| Scenarios that agree with {REAL} | {agree} of {n} |",
-        f"| {UNIT.capitalize()} with the same outcome (success, or the same error) | {pct(outcome)} |",
-        f"| {UNIT.capitalize()} with the same outcome and the same result | {pct(values)} |", "<!-- /scores -->"])
+        "<!-- scores -->", f"Files the code had not seen, against {REAL} 3.10. The first run is what to expect on "
+        f"{UNIT} nobody has recorded yet; what a file found was fixed after its first run:", "",
+        f"| File | First run: scenarios that agree | {UNIT.capitalize()} with the same outcome | "
+        "With the same outcome and result | Now |", "|---|---|---|---|---|", *rows, "<!-- /scores -->"])
 
 
 def comparison() -> str:
@@ -45,16 +38,13 @@ def comparison() -> str:
              "- **outcome**: the step succeeds on both, or fails with the same error" + D["error_note"] + ";",
              "- **result**: " + D["result_note"] + ";",
              "- a **scenario agrees** when every one of its steps agrees on both.", "",
-             "The engine was corrected on each file after its first run on it, except the held-out files: those were "
-             "scored once and the engine was not changed afterwards. The first-run column is what to expect on "
+             "The engine was corrected on each file after its first run on it. The first-run column is what to expect on "
              f"{UNIT} nobody has recorded yet.", "",
              f"| File | Scenarios | {UNIT.capitalize()} | First run: scenarios | First run: outcome | First run: result | Now: scenarios | Now: outcome | Now: result |",
              "|---|---|---|---|---|---|---|---|---|"]
     for f in D["files"]:
         first = f.get("first")
         cells = [f"{first['agree']} of {f['scenarios']}", pct(first["outcome"]), pct(first["values"])] if first else ["-", "-", "-"]
-        if f["held_out"]:
-            cells = [f"{f['agree']} of {f['scenarios']}", pct(f["outcome"]), pct(f["values"])]
         lines.append(f"| {f['label']} | {f['scenarios']} | {f['steps']} | " + " | ".join(cells)
                      + f" | {f['agree']} of {f['scenarios']} | {pct(f['outcome'])} | {pct(f['values'])} |")
     lines += ["", D["footer"], ""]
